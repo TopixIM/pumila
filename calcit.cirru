@@ -48,9 +48,12 @@
         'dispatch! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn dispatch! (op)
             when
-              and config/dev? $ not=
-                -> (nth op 0) (.unwrap-or :unknown)
-                , :states
+              and config/dev? $ match op
+                (app.schema/LocalOp action)
+                  match action
+                    (:states _ _) false
+                    _ true
+                _ true
               js/console.log |Dispatch $ .unwrap-or (nth op 0) :unknown
             match op
               (app.schema/LocalOp action)
@@ -127,7 +130,9 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if
-              or (non-nil? client-errors) (non-nil? server-errors)
+              or
+                .some? $ nil->option client-errors
+                .some? $ nil->option server-errors
               hud! |error $ str client-errors &newline server-errors
               do (hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
                 add-watch! *store :changes $ fn (store prev) (render-app!)
@@ -435,7 +440,8 @@
           :code $ quote $ defcomp comp-emotion-form (states data)
             let
                 cursor $ app.schema/read-field states :cursor
-                form $ .unwrap-or (app.schema/lookup-field states :data) (or data schema/emotion)
+                form $ .unwrap-or (app.schema/lookup-field states :data)
+                  if (&= data false) schema/emotion $ .unwrap-or (nil->option data) schema/emotion
                 editing? $ .some? $ app.schema/lookup-field form :id
                 delete-plugin $ use-confirm (>> states :delete)
                   {} $ :text "|Sure to delete?"
@@ -866,7 +872,8 @@
                           :border $ str "|1px solid " $ hsl 0 0 80
                           :border-radius |16px
                           :margin "|0 4px"
-                        if (nil? username)
+                        if
+                          .none? $ nil->option username
                           span $ {} (:inner-text nil) (:style nil)
                           <> $ decode-map-as username 'String
               =< nil 48
@@ -961,7 +968,9 @@
                 patched $ match store
                   (:some previous) (recollect.patch/patch-twig previous changes)
                   (:none) (recollect.patch/patch-twig nil changes)
-              if (nil? patched) None $ Some $ decode-map-as patched (Map Tag Dynamic)
+              if
+                .none? $ nil->option patched
+                , None $ Some $ decode-map-as patched (Map Tag Dynamic)
           :examples $ []
           :schema $ quote $ Fn
             Option $ Map Tag Dynamic
@@ -1069,7 +1078,7 @@
                 _ $ raise "|Unknown Pumila wire operation"
               raise "|Expected an operation Enum"
           :examples $ []
-          :schema $ quote $ Fn Input (-> ServerOp) (:generics Input)
+          :schema $ quote $ Fn Input (-> ServerOp) (:generics Input) (:open :decode)
         'edit-route-data $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn edit-route-data (router)
             match (lookup-field router :data)
@@ -1086,6 +1095,7 @@
           :schema $ quote $ Fn Input
             -> $ Map Tag Dynamic
             :generics Input
+            :open :decode
         'emotion $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def emotion
             {} (:id nil) (:text |) (:score 0)
@@ -1471,7 +1481,11 @@
       :defs $ {} $ 'twig-user
         %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-user (user)
-            -> user (dissoc :password) (dissoc :moods) (dissoc :archived-moods)
+            filter-map-kv user $ fn (key value)
+              if
+                or (&= key :password) (&= key :moods) (&= key :archived-moods)
+                MapEntryDecision :drop
+                MapEntryDecision :keep key value
           :examples $ []
           :schema $ quote $ Fn (Map Key Field)
             -> $ Map Key Field
@@ -1504,13 +1518,13 @@
                       match
                         app.schema/lookup-path db $ [] :sessions sid :user-id
                         (:some raw-id)
-                          match (data-view raw-id)
-                            (:string id)
+                          match (try-decode-map-as raw-id String)
+                            (:ok id)
                               if
                                 .some? $ app.schema/lookup-path db $ [] :users id
                                 apply! id
                                 , db
-                            _ db
+                            (:err _) db
                         (:none) db
                   match action
                     (:session/remove-message id) (session/remove-message db id sid)
@@ -1592,6 +1606,20 @@
                 assert= db $ updater db (app.schema/RemoteOp :emotion/remove-one |unknown) 42 |remove 2
                 assert= db $ updater db (app.schema/RemoteOp :mood/create-one draft) 42 |create 3
                 assert= db $ updater db (app.schema/RemoteOp :mood/remove-one |unknown) 42 |remove 4
+            %{} 'TestEntry (:name |create-emotion-with-nil-id)
+              :code $ quote $ let
+                  db $ {}
+                    :sessions $ {} $ 1
+                      {} $ :user-id |u
+                    :users $ {} $ |u
+                      {}
+                        :emotions $ {}
+                        :moods $ {}
+                  op $ app.schema/RemoteOp :emotion/create-one $ {} (:id nil) (:score |3) (:text |sample)
+                  updated $ updater db op 1 |new 100
+                assert= (Result :ok |sample)
+                  get-in updated $ [] :users |u :emotions |new :text
+              :tags $ #{} :unit
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.updater
           :require (app.updater.session :as session) (app.updater.user :as user) (app.updater.router :as router) (app.schema :as schema)
@@ -1606,7 +1634,7 @@
               fn (emotions-option)
                 let
                     emotions $ .unwrap-or emotions-option $ {}
-                  match (get op-data :id)
+                  match (app.schema/lookup-field op-data :id)
                     (:some id)
                       update emotions id $ fn (emotion-option)
                         let
@@ -1724,12 +1752,15 @@
             let
                 username $ :username credentials
                 password $ :password credentials
-                maybe-user $ ->
-                  decode-map-as (app.schema/read-field db :users) (Map String Dynamic)
-                  distinct-values
-                  .to-list
-                  find $ fn (user)
-                    and $ = username $ app.schema/read-field user :name
+                maybe-user $ find
+                  map
+                    map-entries $ decode-map-as (app.schema/read-field db :users) (Map String Dynamic)
+                    fn (entry) (:value entry)
+                  fn (user)
+                    match
+                      try-decode-map-as (app.schema/read-field user :name) String
+                      (:ok name) (= username name)
+                      (:err _) false
               update-in db ([] :sessions sid)
                 fn (session-option)
                   let
@@ -1737,7 +1768,11 @@
                     match maybe-user
                       (:some user)
                         if
-                          = (md5 password) (app.schema/read-field user :password)
+                          match
+                            try-decode-map-as (app.schema/read-field user :password) String
+                            (:ok digest)
+                              = (md5 password) digest
+                            (:err _) false
                           assoc session :user-id $ app.schema/read-field user :id
                           assoc session :messages $ assoc (app.schema/read-field session :messages) op-id $ {} (:id op-id)
                             :text $ str "|Wrong password for " username
@@ -1767,11 +1802,14 @@
                 username $ :username credentials
                 password $ :password credentials
                 maybe-user $ find
-                  ->
-                    decode-map-as (app.schema/read-field db :users) (Map String Dynamic)
-                    , distinct-values .to-list
+                  map
+                    map-entries $ decode-map-as (app.schema/read-field db :users) (Map String Dynamic)
+                    fn (entry) (:value entry)
                   fn (user)
-                    = username $ app.schema/read-field user :name
+                    match
+                      try-decode-map-as (app.schema/read-field user :name) String
+                      (:ok name) (= username name)
+                      (:err _) false
               match maybe-user
                 (:some _user)
                   update-in db ([] :sessions sid :messages)
