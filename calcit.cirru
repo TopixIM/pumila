@@ -299,7 +299,7 @@
               div
                 {} $ :style $ {} (:padding "|8px 16px")
                 comp-title "|What do you feel now?"
-                =< nil 16
+                space-y 16
                 list-> ({})
                   -> (app.schema/as-map emotions) (.to-list)
                     .sort-by $ fn (pair)
@@ -314,7 +314,7 @@
                             merge (app.schema/as-style state)
                               {} (:show-editor? true)
                                 :emotion-id $ app.schema/read-field emotion :id
-                =< nil 0
+                space-y 0
                 div
                   {} $ :style ui/row-parted
                   span $ {}
@@ -326,7 +326,7 @@
                           {} $ :name :emotions
                           Map Tag Dynamic
                     comp-i :settings 16 $ hsl 200 80 80
-                =< nil 16
+                space-y 16
                 div ({})
                   a
                     {} (:style ui/link)
@@ -367,7 +367,7 @@
                         div
                           {} $ :style ui/row-middle
                           <> "|In mood"
-                          =< 8 nil
+                          space-x 8
                           comp-emotion
                             .unwrap-or
                               .and-then (app.schema/lookup-field state :emotion-id)
@@ -383,7 +383,7 @@
                               d! $ app.schema/LocalOp :states
                                 decode-map-as cursor $ List respo.schema/CoordKey
                                 assoc state :draft $ respo.core/event-value e
-                        =< nil 8
+                        space-y 8
                         div
                           {} $ :style ui/row-parted
                           span $ {}
@@ -409,7 +409,7 @@
           :require
             respo-ui.core :refer $ hsl
             respo-ui.core :as ui
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.core :refer $ defcomp <> list-> span div input a button textarea pre
             app.config :as config
             app.comp.emotions :refer $ comp-emotion
@@ -575,7 +575,7 @@
               div
                 {} $ :style ui/row-middle
                 <> |Emotions $ {} (:font-family ui/font-fancy) (:font-size 24)
-                =< 8 nil
+                space-x 8
                 a
                   {}
                     :on-click $ fn (e d!)
@@ -584,7 +584,7 @@
                         Map Tag Dynamic
                     :style $ {} $ :font-size 16
                   comp-i :plus 16 $ hsl 200 80 80
-              =< nil 16
+              space-y 16
               div ({})
                 list-> ({})
                   -> (app.schema/as-map emotions) (.to-list)
@@ -595,7 +595,7 @@
                             {} (:name :edit-emotion)
                               :data $ app.schema/read-field emotion :id
                             Map Tag Dynamic
-              =< nil 32
+              space-y 32
           :examples $ []
           :schema $ quote $ Fn Dynamic (-> respo.schema/Component)
       :ns $ %{} 'NsEntry (:doc |)
@@ -603,7 +603,7 @@
           :require
             respo-ui.core :refer $ hsl
             respo-ui.core :as ui
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.core :refer $ defcomp <> list-> span div button a
             app.config :as config
             feather.core :refer $ comp-i
@@ -755,18 +755,18 @@
                       input $ {} (:placeholder |Username) (:value username) (:style ui/input)
                         :on-input $ fn (e d!)
                           d! $ app.schema/LocalOp :states cursor $ assoc state :username (respo.core/event-value e)
-                    =< nil 8
+                    space-y 8
                     div ({})
                       input $ {} (:placeholder |Password) (:value password) (:style ui/input)
                         :on-input $ fn (e d!)
                           d! $ app.schema/LocalOp :states cursor $ assoc state :password (respo.core/event-value e)
-                  =< nil 8
+                  space-y 8
                   div
                     {} $ :style $ {} (:text-align :right)
                     span $ {} (:inner-text "|Sign up")
                       :style $ merge ui/link
                       :on-click $ on-submit username password true
-                    =< 8 nil
+                    space-x 8
                     span $ {} (:inner-text "|Log in")
                       :style $ merge ui/link
                       :on-click $ on-submit username password false
@@ -804,7 +804,7 @@
         :code $ quote $ ns app.comp.login
           :require
             respo.core :refer $ defcomp <> div input button span
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             respo.comp.inspect :refer $ comp-inspect
             respo-ui.core :as ui
             app.schema :as schema
@@ -834,7 +834,7 @@
                       {} $ :name :profile
                       Map Tag Dynamic
                 <> $ if logged-in? |Me |Guest
-                =< 8 nil
+                space-x 8
                 <> $ str count-members
           :examples $ []
           :schema $ quote $ Fn Bool Number (-> respo.schema/Component)
@@ -843,7 +843,7 @@
           :require
             respo-ui.core :refer $ hsl
             respo-ui.core :as ui
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x
             respo.core :refer $ defcomp <> span div
             app.config :as config
     'app.comp.profile $ %{} 'FileEntry
@@ -856,11 +856,11 @@
               div
                 {} $ :style $ {} (:font-family ui/font-fancy) (:font-size 32) (:font-weight 100)
                 <> $ str "|Hello! " $ app.schema/read-field user :name
-              =< nil 16
+              space-y 16
               div
                 {} $ :style ui/row
                 <> |Members:
-                =< 8 nil
+                space-x 8
                 list->
                   {} $ :style ui/row
                   ->
@@ -876,7 +876,7 @@
                           .none? $ nil->option username
                           span $ {} (:inner-text nil) (:style nil)
                           <> $ decode-map-as username 'String
-              =< nil 48
+              space-y 48
               div ({})
                 button
                   {}
@@ -884,7 +884,7 @@
                     :on-click $ fn (e d!)
                       .replace js/location $ str js/location.origin |?time= $ .now js/Date
                   <> |Refresh
-                =< 16 nil
+                space-x 16
                 button
                   {}
                     :style $ merge ui/button $ {} (:color :red) (:border-color :red)
@@ -903,7 +903,7 @@
             app.schema :as schema
             respo-ui.core :as ui
             respo.core :refer $ defcomp list-> <> span div button
-            respo.comp.space :refer $ =<
+            respo.comp.space :refer $ space-x space-y
             app.config :as config
     'app.config $ %{} 'FileEntry
       :defs $ {}
