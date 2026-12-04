@@ -11,6 +11,10 @@
       :feature-policy $ {}
       :modules $ [] |recollect/ |memof/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit.std/ |calcit-wss/ |respo.calcit/
       :type-slots $ {}
+    :wasi-server $ {} (:description "|WASI component probe for pumila server core") (:init-fn 'app.wasi-server/main!) (:mode :native) (:reload-fn 'app.wasi-server/reload!) (:target :wasm)
+      :feature-policy $ {}
+      :modules $ [] |recollect/ |respo.calcit/
+      :type-slots $ {} $ :dispatch-op 'app.schema/ViewDispatch
   :files $ {}
     'app.client $ %{} 'FileEntry
       :defs $ {}
@@ -1837,3 +1841,2544 @@
       :defs $ {}
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.util.dom
+    'app.wasi-cirru $ %{} 'FileEntry
+      :defs $ {}
+        'AstNode $ %{} 'CodeEntry (:doc "|Indexed Cirru syntax node stored in flat arena")
+          :code $ quote $ defenum AstNode (:leaf String)
+            :list $ List Number
+          :examples $ []
+          :schema $ quote EnumDef
+        'CirruLineFrame $ %{} 'CodeEntry
+          :doc "|Active line/paren frame while parsing Cirru indentation and $"
+          :code $ quote $ defstruct CirruLineFrame (:depth Number) (:is-dollar Bool)
+            :items $ List Number
+          :examples $ []
+          :schema $ quote StructDef
+        'CirruParseResult $ %{} 'CodeEntry
+          :doc "|Parsed Cirru AST output storing root list indices and node arena"
+          :code $ quote $ defstruct CirruParseResult
+            :roots $ List Number
+            :nodes $ List app.wasi-cirru/AstNode
+          :examples $ []
+          :schema $ quote StructDef
+        'CirruParseState $ %{} 'CodeEntry (:doc "|Internal parser state for Cirru syntax arena")
+          :code $ quote $ defstruct CirruParseState
+            :nodes $ List app.wasi-cirru/AstNode
+            :stack $ List app.wasi-cirru/CirruLineFrame
+            :roots $ List Number
+          :examples $ []
+          :schema $ quote StructDef
+        'CirruTok $ %{} 'CodeEntry (:doc "|Lexical token on a single Cirru line")
+          :code $ quote $ defenum CirruTok (:open) (:close) (:dollar) (:atom String)
+          :examples $ []
+          :schema $ quote EnumDef
+        'EdnBuildState $ %{} 'CodeEntry
+          :doc "|Arena accumulator while lowering Cirru AST into EdnNode"
+          :code $ quote $ defstruct EdnBuildState
+            :nodes $ List app.wasi-cirru/EdnNode
+          :examples $ []
+          :schema $ quote StructDef
+        'EdnDoc $ %{} 'CodeEntry (:doc "|Arena-backed parsed Cirru EDN document")
+          :code $ quote $ defstruct EdnDoc (:root Number)
+            :nodes $ List app.wasi-cirru/EdnNode
+          :examples $ []
+          :schema $ quote StructDef
+        'EdnMapPair $ %{} 'CodeEntry
+          :doc "|Key and value EdnNode indices inside an EdnDoc map"
+          :code $ quote $ defstruct EdnMapPair (:key Number) (:val Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'EdnNode $ %{} 'CodeEntry
+          :doc "|Non-recursive indexed Cirru EDN node referencing child arena indices"
+          :code $ quote $ defenum EdnNode (:nil) (:bool Bool) (:number Number) (:tag String) (:string String)
+            :vec $ List Number
+            :map $ List Number
+            :tuple $ List Number
+            :set $ List Number
+          :examples $ []
+          :schema $ quote EnumDef
+        'EdnStep $ %{} 'CodeEntry
+          :doc "|Result step carrying built EdnNode index and updated EdnBuildState"
+          :code $ quote $ defstruct EdnStep (:idx Number) (:st app.wasi-cirru/EdnBuildState)
+          :examples $ []
+          :schema $ quote StructDef
+        'ScanTextStep $ %{} 'CodeEntry (:doc "|Scanned token text and next character cursor")
+          :code $ quote $ defstruct ScanTextStep (:text String) (:next Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'add-cirru-node $ %{} 'CodeEntry
+          :doc "|Append a AstNode and attach its index to parent frame or roots"
+          :code $ quote $ defn add-cirru-node (st node)
+            let
+                idx $ &list:count $ :nodes st
+                next-nodes $ append (:nodes st) node
+                stack $ :stack st
+                sn $ &list:count stack
+              if (&= sn 0)
+                -> st (assoc :nodes next-nodes)
+                  assoc :roots $ append (:roots st) idx
+                let
+                    top $ &list:nth stack $ &- sn 1
+                    rest-stack $ &list:slice stack 0 $ &- sn 1
+                    next-top $ assoc top :items $ append (:items top) idx
+                  -> st (assoc :nodes next-nodes)
+                    assoc :stack $ append rest-stack next-top
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/CirruParseState app.wasi-cirru/AstNode (-> app.wasi-cirru/CirruParseState)
+        'add-edn-node $ %{} 'CodeEntry
+          :doc "|Append an EdnNode to build state returning EdnStep"
+          :code $ quote $ defn add-edn-node (st node)
+            let
+                idx $ &list:count $ :nodes st
+                next-st $ assoc st :nodes $ append (:nodes st) node
+              EdnStep :idx idx :st next-st
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnBuildState app.wasi-cirru/EdnNode (-> app.wasi-cirru/EdnStep)
+        'apply-line-toks $ %{} 'CodeEntry
+          :doc "|Feed tokens for one physical line into CirruParseState"
+          :code $ quote $ defn apply-line-toks (st toks idx total depth paren-level)
+            if (&>= idx total)
+              if (&= paren-level 0) (Result :ok st) (Result :err "|Unclosed '(' in Cirru EDN line")
+              let
+                  tok $ &list:nth toks idx
+                match tok
+                  (:atom s)
+                    recur
+                      add-cirru-node st $ AstNode :leaf s
+                      , toks (&+ idx 1) total depth paren-level
+                  (:open)
+                    let
+                        frame $ CirruLineFrame :depth depth :is-dollar false :items $ []
+                      recur
+                        assoc st :stack $ append (:stack st) frame
+                        , toks (&+ idx 1) total depth $ &+ paren-level 1
+                  (:dollar)
+                    let
+                        frame $ CirruLineFrame :depth depth :is-dollar true :items $ []
+                      recur
+                        assoc st :stack $ append (:stack st) frame
+                        , toks (&+ idx 1) total depth paren-level
+                  (:close)
+                    if (&<= paren-level 0) (Result :err "|Unexpected ')' in Cirru EDN line")
+                      match (pop-paren-frame st depth)
+                        (:ok next-st)
+                          recur next-st toks (&+ idx 1) total depth $ &- paren-level 1
+                        (:err msg) (Result :err msg)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/CirruParseState (List app.wasi-cirru/CirruTok) Number Number Number Number
+            -> $ Result app.wasi-cirru/CirruParseState String
+        'as-bool $ %{} 'CodeEntry (:doc "|Read Bool from EdnNode at idx")
+          :code $ quote $ defn as-bool (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:bool v) (Result :ok v)
+              _ $ Result :err "|Expected Bool in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result Bool String
+        'as-number $ %{} 'CodeEntry (:doc "|Read Number from EdnNode at idx")
+          :code $ quote $ defn as-number (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:number v) (Result :ok v)
+              _ $ Result :err "|Expected Number in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result Number String
+        'as-opt-string $ %{} 'CodeEntry
+          :doc "|Read Option String from EdnNode (:nil or :string) at idx"
+          :code $ quote $ defn as-opt-string (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:nil) (Result :ok None)
+              (:string s)
+                Result :ok $ Some s
+              _ $ Result :err "|Expected String or nil in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result (Option String) String
+        'as-string $ %{} 'CodeEntry (:doc "|Read String from EdnNode at idx")
+          :code $ quote $ defn as-string (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:string s) (Result :ok s)
+              _ $ Result :err "|Expected String in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result String String
+        'as-tag $ %{} 'CodeEntry
+          :doc "|Read Tag string (without leading ':' or quote) from EdnNode at idx"
+          :code $ quote $ defn as-tag (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:tag t) (Result :ok t)
+              _ $ Result :err "|Expected Tag in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result String String
+        'as-tuple $ %{} 'CodeEntry (:doc "|Read Tuple child indices from EdnNode at idx")
+          :code $ quote $ defn as-tuple (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:tuple xs) (Result :ok xs)
+              _ $ Result :err "|Expected :: Tuple in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result (List Number) String
+        'as-vec $ %{} 'CodeEntry (:doc "|Read Vector child indices from EdnNode at idx")
+          :code $ quote $ defn as-vec (doc idx)
+            match
+              &list:nth (:nodes doc) idx
+              (:vec xs) (Result :ok xs)
+              _ $ Result :err "|Expected [] Vector in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result (List Number) String
+        'close-frames-to-depth $ %{} 'CodeEntry
+          :doc "|Close all open stack frames with depth >= target"
+          :code $ quote $ defn close-frames-to-depth (st target)
+            let
+                stack $ :stack st
+                sn $ &list:count stack
+              if (&= sn 0) st $ let
+                  top $ &list:nth stack $ &- sn 1
+                if
+                  &>= (:depth top) target
+                  recur (pop-top-frame st) target
+                  , st
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/CirruParseState Number (-> app.wasi-cirru/CirruParseState)
+        'count-leading-spaces $ %{} 'CodeEntry (:doc "|Count leading ASCII space characters in a line")
+          :code $ quote $ defn count-leading-spaces (line idx n)
+            if (&>= idx n) n $ if
+              &=
+                &str:slice line idx $ &+ idx 1
+                , "| "
+              recur line (&+ idx 1) n
+              , idx
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (-> Number)
+        'eval-cirru-items $ %{} 'CodeEntry
+          :doc "|Evaluate AstNode children into vec or set EdnNode"
+          :code $ quote $ defn eval-cirru-items (cirru-nodes items idx total acc st depth kind)
+            if (&>= idx total)
+              let
+                  node $ if (&= kind |set) (EdnNode :set acc) (EdnNode :vec acc)
+                Result :ok $ add-edn-node st node
+              match
+                eval-cirru-node cirru-nodes (&list:nth items idx) st depth
+                (:err msg) (Result :err msg)
+                (:ok res)
+                  recur cirru-nodes items (&+ idx 1) total
+                    append acc $ :idx res
+                    :st res
+                    , depth kind
+          :examples $ []
+          :schema $ quote $ Fn (List app.wasi-cirru/AstNode) (List Number) Number Number (List Number) app.wasi-cirru/EdnBuildState Number String
+            -> $ Result app.wasi-cirru/EdnStep String
+        'eval-cirru-list $ %{} 'CodeEntry (:doc "|Evaluate a AstNode :list items into EdnNode")
+          :code $ quote $ defn eval-cirru-list (cirru-nodes items st depth)
+            if
+              &<= (&list:count items) 0
+              Result :err "|Empty list is invalid in Cirru EDN"
+              let
+                  head-node $ &list:nth cirru-nodes $ &list:nth items 0
+                match head-node
+                  (:list _)
+                    Result :err "|Expected operator symbol at start of Cirru EDN list"
+                  (:leaf op)
+                    cond
+                        &= op |do
+                        let
+                            cnt $ &list:count items
+                          if (&<= cnt 1)
+                            Result :ok $ add-edn-node st $ EdnNode :nil
+                            eval-cirru-node cirru-nodes
+                              &list:nth items $ &- cnt 1
+                              , st $ &+ depth 1
+                      (or (&= op |{}) (&= op |&{}))
+                        eval-cirru-map cirru-nodes items 1 (&list:count items) ([]) st $ &+ depth 1
+                      (or (&= op |[]) (or (&= op |') (&= op |list)))
+                        eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |vec
+                      (&= op |#{})
+                        eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st (&+ depth 1) |set
+                      (&= op |::)
+                        eval-cirru-tuple cirru-nodes items st $ &+ depth 1
+                      true $ Result :err $ &str:concat "|Unsupported Cirru EDN operator: " op
+          :examples $ []
+          :schema $ quote $ Fn (List app.wasi-cirru/AstNode) (List Number) app.wasi-cirru/EdnBuildState Number
+            -> $ Result app.wasi-cirru/EdnStep String
+        'eval-cirru-map $ %{} 'CodeEntry (:doc "|Evaluate {} pair list entries into EdnNode :map")
+          :code $ quote $ defn eval-cirru-map (cirru-nodes items idx total acc st depth)
+            if (&>= idx total)
+              Result :ok $ add-edn-node st $ EdnNode :map acc
+              let
+                  entry-node $ &list:nth cirru-nodes $ &list:nth items idx
+                match entry-node
+                  (:leaf _) (Result :err "|Expected (key val) pair inside {} map")
+                  (:list pair)
+                    if
+                      not $ &= (&list:count pair) 2
+                      Result :err "|Expected 2-element pair inside {} map"
+                      match
+                        eval-cirru-node cirru-nodes (&list:nth pair 0) st depth
+                        (:err msg) (Result :err msg)
+                        (:ok k-res)
+                          match
+                            eval-cirru-node cirru-nodes (&list:nth pair 1) (:st k-res) depth
+                            (:err msg) (Result :err msg)
+                            (:ok v-res)
+                              let
+                                  next-acc $ append
+                                    append acc $ :idx k-res
+                                    :idx v-res
+                                recur cirru-nodes items (&+ idx 1) total next-acc (:st v-res) depth
+          :examples $ []
+          :schema $ quote $ Fn (List app.wasi-cirru/AstNode) (List Number) Number Number (List Number) app.wasi-cirru/EdnBuildState Number
+            -> $ Result app.wasi-cirru/EdnStep String
+        'eval-cirru-node $ %{} 'CodeEntry
+          :doc "|Evaluate a single AstNode at node-idx into EdnNode arena"
+          :code $ quote $ defn eval-cirru-node (cirru-nodes node-idx st depth)
+            if (&> depth 64) (Result :err "|Cirru EDN nesting depth exceeds 64")
+              match (&list:nth cirru-nodes node-idx)
+                (:leaf s)
+                  let
+                      len $ &str:count s
+                    cond
+                        &= s |nil
+                        Result :ok $ add-edn-node st $ EdnNode :nil
+                      (&= s |true)
+                        Result :ok $ add-edn-node st $ EdnNode :bool true
+                      (&= s |false)
+                        Result :ok $ add-edn-node st $ EdnNode :bool false
+                      (and (&> len 0) (&= (&str:slice s 0 1) ||))
+                        Result :ok $ add-edn-node st $ EdnNode :string (&str:slice s 1 len)
+                      (and (&> len 1) (or (&= (&str:slice s 0 1) |:) (&= (&str:slice s 0 1) |')))
+                        Result :ok $ add-edn-node st $ EdnNode :tag (&str:slice s 1 len)
+                      true $ match (parse-float s)
+                        (:ok n)
+                          Result :ok $ add-edn-node st $ EdnNode :number n
+                        (:err _)
+                          Result :err $ &str:concat "|Invalid Cirru EDN atom: " s
+                (:list items) (eval-cirru-list cirru-nodes items st depth)
+          :examples $ []
+          :schema $ quote $ Fn (List app.wasi-cirru/AstNode) Number app.wasi-cirru/EdnBuildState Number
+            -> $ Result app.wasi-cirru/EdnStep String
+        'eval-cirru-tuple $ %{} 'CodeEntry (:doc "|Evaluate :: tag payload... into EdnNode :tuple")
+          :code $ quote $ defn eval-cirru-tuple (cirru-nodes items st depth)
+            if
+              &< (&list:count items) 2
+              Result :err "|:: tuple requires at least a tag"
+              match
+                eval-cirru-items cirru-nodes items 1 (&list:count items) ([]) st depth |vec
+                (:err msg) (Result :err msg)
+                (:ok res)
+                  let
+                      vec-idx $ :idx res
+                      next-st $ :st res
+                    match
+                      &list:nth (:nodes next-st) vec-idx
+                      (:vec indices)
+                        if
+                          &< (&list:count indices) 1
+                          Result :err "|:: tuple empty"
+                          match
+                            &list:nth (:nodes next-st) (&list:nth indices 0)
+                            (:tag _)
+                              Result :ok $ add-edn-node next-st $ EdnNode :tuple indices
+                            _ $ Result :err "|:: tuple first element must be a tag"
+                      _ $ Result :err "|Internal error evaluating :: tuple"
+          :examples $ []
+          :schema $ quote $ Fn (List app.wasi-cirru/AstNode) (List Number) app.wasi-cirru/EdnBuildState Number
+            -> $ Result app.wasi-cirru/EdnStep String
+        'fmt-bool $ %{} 'CodeEntry (:doc "|Format Bool literal as Cirru EDN token")
+          :code $ quote $ defn fmt-bool (b) (if b |true |false)
+          :examples $ []
+          :schema $ quote $ Fn Bool (-> String)
+        'fmt-num $ %{} 'CodeEntry (:doc "|Format Number literal as native Cirru EDN token")
+          :code $ quote $ defn fmt-num (n)
+            let
+                wrapped $ format-cirru-edn n true
+              &str:slice wrapped 4 $ &- (&str:count wrapped) 1
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+        'fmt-opt-str $ %{} 'CodeEntry
+          :doc "|Format Option String as nil or Cirru EDN string token"
+          :code $ quote $ defn fmt-opt-str (o)
+            match o
+              (:none) |nil
+              (:some s) (fmt-str s)
+          :examples $ []
+          :schema $ quote $ Fn (Option String) (-> String)
+        'fmt-str $ %{} 'CodeEntry (:doc "|Format String as exact native Cirru EDN token")
+          :code $ quote $ defn fmt-str (s)
+            let
+                wrapped $ format-cirru-edn s true
+              &str:slice wrapped 4 $ &- (&str:count wrapped) 1
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+        'fmt-tag $ %{} 'CodeEntry (:doc "|Format Tag name string as :tag token")
+          :code $ quote $ defn fmt-tag (t) (&str:concat |: t)
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+        'map-get-tag $ %{} 'CodeEntry
+          :doc "|Find value index for a :tag key inside EdnNode :map"
+          :code $ quote $ defn map-get-tag (doc map-idx key-tag)
+            match
+              &list:nth (:nodes doc) map-idx
+              (:map flat)
+                map-get-tag-loop doc flat 0 (&list:count flat) key-tag
+              _ None
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number String
+            -> $ Option Number
+        'map-get-tag-loop $ %{} 'CodeEntry
+          :doc "|Linear scan of alternating key/val indices in EdnNode :map"
+          :code $ quote $ defn map-get-tag-loop (doc flat idx total key-tag)
+            if
+              &>= (&+ idx 1) total
+              , None $ let
+                  k-idx $ &list:nth flat idx
+                  v-idx $ &list:nth flat $ &+ idx 1
+                match
+                  &list:nth (:nodes doc) k-idx
+                  (:tag k)
+                    if (&= k key-tag) (Some v-idx)
+                      recur doc flat (&+ idx 2) total key-tag
+                  _ $ recur doc flat (&+ idx 2) total key-tag
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc (List Number) Number Number String
+            -> $ Option Number
+        'map-pairs $ %{} 'CodeEntry (:doc "|Extract list of EdnMapPair from EdnNode :map")
+          :code $ quote $ defn map-pairs (doc map-idx)
+            match
+              &list:nth (:nodes doc) map-idx
+              (:map flat)
+                Result :ok $ map-pairs-loop flat 0 (&list:count flat) ([])
+              _ $ Result :err "|Expected {} Map in Cirru EDN"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result (List app.wasi-cirru/EdnMapPair) String
+        'map-pairs-loop $ %{} 'CodeEntry (:doc "|Build EdnMapPair list from flat map list")
+          :code $ quote $ defn map-pairs-loop (flat idx total acc)
+            if
+              &>= (&+ idx 1) total
+              , acc $ recur flat (&+ idx 2) total $ append acc
+                EdnMapPair :key (&list:nth flat idx) :val $ &list:nth flat $ &+ idx 1
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number (List app.wasi-cirru/EdnMapPair)
+            -> $ List app.wasi-cirru/EdnMapPair
+        'node-at $ %{} 'CodeEntry (:doc "|Fetch EdnNode at index")
+          :code $ quote $ defn node-at (doc idx)
+            &list:nth (:nodes doc) idx
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number (-> app.wasi-cirru/EdnNode)
+        'parse-cirru-ast $ %{} 'CodeEntry (:doc "|Parse Cirru source text into CirruParseResult")
+          :code $ quote $ defn parse-cirru-ast (text)
+            let
+                lines $ split-cr-lines text 0 0 (&str:count text) ([])
+                init-st $ CirruParseState :nodes ([]) :stack ([]) :roots $ []
+              parse-cirru-ast-lines lines 0 (&list:count lines) init-st
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result app.wasi-cirru/CirruParseResult String
+        'parse-cirru-ast-lines $ %{} 'CodeEntry (:doc "|Fold physical lines into CirruParseState")
+          :code $ quote $ defn parse-cirru-ast-lines (lines idx total st)
+            if (&>= idx total)
+              let
+                  final-st $ close-frames-to-depth st 0
+                Result :ok $ CirruParseResult :roots (:roots final-st) :nodes $ :nodes final-st
+              let
+                  line $ &list:nth lines idx
+                  len $ &str:count line
+                  spaces $ count-leading-spaces line 0 len
+                if
+                  or (&>= spaces len)
+                    &=
+                      &str:slice line spaces $ &+ spaces 1
+                      , |;
+                  recur lines (&+ idx 1) total st
+                  if
+                    not $ &= (bit-and spaces 1) 0
+                    Result :err "|Odd indentation in Cirru EDN"
+                    match
+                      tokenize-line line spaces len $ []
+                      (:err msg) (Result :err msg)
+                      (:ok toks)
+                        if
+                          &= (&list:count toks) 0
+                          recur lines (&+ idx 1) total st
+                          let
+                              depth $ bit-shr spaces 1
+                              st1 $ close-frames-to-depth st depth
+                              stack1 $ :stack st1
+                              sn $ &list:count stack1
+                              parent-depth $ if (&= sn 0) -1 $ :depth
+                                &list:nth stack1 $ &- sn 1
+                            if
+                              &> depth $ &+ parent-depth 1
+                              Result :err "|Invalid indentation jump in Cirru EDN"
+                              let
+                                  line-frame $ CirruLineFrame :depth depth :is-dollar false :items $ []
+                                  st2 $ assoc st1 :stack $ append stack1 line-frame
+                                match
+                                  apply-line-toks st2 toks 0 (&list:count toks) depth 0
+                                  (:err msg) (Result :err msg)
+                                  (:ok next-st)
+                                    recur lines (&+ idx 1) total next-st
+          :examples $ []
+          :schema $ quote $ Fn (List String) Number Number app.wasi-cirru/CirruParseState
+            -> $ Result app.wasi-cirru/CirruParseResult String
+        'parse-cirru-edn-doc $ %{} 'CodeEntry
+          :doc "|Parse full Cirru EDN text (single-line or indented) into EdnDoc"
+          :code $ quote $ defn parse-cirru-edn-doc (text)
+            match (parse-cirru-ast text)
+              (:err msg) (Result :err msg)
+              (:ok parsed)
+                let
+                    roots $ :roots parsed
+                    cirru-nodes $ :nodes parsed
+                  if
+                    not $ &= (&list:count roots) 1
+                    Result :err "|Expected single Cirru EDN root expression"
+                    let
+                        st0 $ EdnBuildState :nodes $ []
+                      match
+                        eval-cirru-node cirru-nodes (&list:nth roots 0) st0 0
+                        (:err msg) (Result :err msg)
+                        (:ok res)
+                          Result :ok $ EdnDoc :root (:idx res) :nodes $ :nodes (:st res)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result app.wasi-cirru/EdnDoc String
+          :tests $ [] $ %{} 'TestEntry (:name |roundtrip-and-errors)
+            :code $ quote $ let
+                doc1 $ .unwrap $ parse-cirru-edn-doc
+                  format-cirru-edn $ :: :user/sign-up $ [] |alice |pw
+                top1 $ .unwrap $ as-tuple doc1 (:root doc1)
+              assert= (Result :ok |user/sign-up)
+                as-tag doc1 $ &list:nth top1 0
+              let
+                  arr $ .unwrap $ as-vec doc1 (&list:nth top1 1)
+                assert= (Result :ok |alice)
+                  as-string doc1 $ &list:nth arr 0
+                assert= (Result :ok |pw)
+                  as-string doc1 $ &list:nth arr 1
+              let
+                  multiline $ format-cirru-edn
+                    {}
+                      :sessions $ {}
+                      :users $ {} $ |u1
+                        {} (:id |u1) (:score -12.5) (:ok? true) (:empty |) (:esc "|a\nb \"q\"")
+                    , false
+                  doc2 $ .unwrap $ parse-cirru-edn-doc multiline
+                  root2 $ :root doc2
+                  users-idx $ .unwrap $ map-get-tag doc2 root2 |users
+                  u-pairs $ .unwrap $ map-pairs doc2 users-idx
+                  u1-val $ :val $ &list:nth u-pairs 0
+                  esc-idx $ .unwrap $ map-get-tag doc2 u1-val |esc
+                  score-idx $ .unwrap $ map-get-tag doc2 u1-val |score
+                  ok-idx $ .unwrap $ map-get-tag doc2 u1-val |ok?
+                  empty-idx $ .unwrap $ map-get-tag doc2 u1-val |empty
+                assert= (Result :ok "|a\nb \"q\"") (as-string doc2 esc-idx)
+                assert= (Result :ok -12.5) (as-number doc2 score-idx)
+                assert= (Result :ok true) (as-bool doc2 ok-idx)
+                assert= (Result :ok |) (as-string doc2 empty-idx)
+              assert "|unclosed paren returns Err" $ .err? $ parse-cirru-edn-doc "|:: :user/sign-up ([] |a"
+              assert "|empty doc returns Err" $ .err? $ parse-cirru-edn-doc "|   \n; comment only\n"
+        'pop-paren-frame $ %{} 'CodeEntry
+          :doc "|Close dollar frames until matching open-paren frame at same depth"
+          :code $ quote $ defn pop-paren-frame (st depth)
+            let
+                stack $ :stack st
+                sn $ &list:count stack
+              if (&= sn 0) (Result :err "|Unmatched ')' in Cirru EDN")
+                let
+                    top $ &list:nth stack $ &- sn 1
+                  if
+                    not $ &= (:depth top) depth
+                    Result :err "|Mismatched ')' depth in Cirru EDN"
+                    let
+                        next-st $ pop-top-frame st
+                      if (:is-dollar top) (recur next-st depth) (Result :ok next-st)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/CirruParseState Number
+            -> $ Result app.wasi-cirru/CirruParseState String
+        'pop-top-frame $ %{} 'CodeEntry
+          :doc "|Finalize top frame into AstNode :list and append its index to enclosing frame or roots"
+          :code $ quote $ defn pop-top-frame (st)
+            let
+                stack $ :stack st
+                sn $ &list:count stack
+                top $ &list:nth stack $ &- sn 1
+                rest-stack $ &list:slice stack 0 $ &- sn 1
+                list-idx $ &list:count $ :nodes st
+                next-nodes $ append (:nodes st)
+                  AstNode :list $ :items top
+                rsn $ &list:count rest-stack
+              if (&= rsn 0)
+                -> st (assoc :nodes next-nodes)
+                  assoc :stack $ []
+                  assoc :roots $ append (:roots st) list-idx
+                let
+                    parent $ &list:nth rest-stack $ &- rsn 1
+                    prefix $ &list:slice rest-stack 0 $ &- rsn 1
+                    next-parent $ assoc parent :items $ append (:items parent) list-idx
+                  -> st (assoc :nodes next-nodes)
+                    assoc :stack $ append prefix next-parent
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/CirruParseState (-> app.wasi-cirru/CirruParseState)
+        'scan-atom $ %{} 'CodeEntry
+          :doc "|Scan an unquoted Cirru atom token until space or paren"
+          :code $ quote $ defn scan-atom (line start idx n)
+            if (&>= idx n)
+              ScanTextStep :text (&str:slice line start idx) :next idx
+              let
+                  ch $ &str:slice line idx $ &+ idx 1
+                if
+                  or (&= ch "| ")
+                    or (&= ch "|(") (&= ch "|)")
+                  ScanTextStep :text (&str:slice line start idx) :next idx
+                  recur line start (&+ idx 1) n
+          :examples $ []
+          :schema $ quote $ Fn String Number Number Number (-> app.wasi-cirru/ScanTextStep)
+        'scan-quoted $ %{} 'CodeEntry
+          :doc "|Scan a double-quoted Cirru token handling escape sequences"
+          :code $ quote $ defn scan-quoted (line idx n acc)
+            if (&>= idx n) (Result :err "|Unterminated quoted string in Cirru EDN")
+              let
+                  ch $ &str:slice line idx $ &+ idx 1
+                cond
+                    &= ch "|\""
+                    Result :ok $ ScanTextStep :text acc :next $ &+ idx 1
+                  (&= ch |\)
+                    if
+                      &>= (&+ idx 1) n
+                      Result :err "|Trailing backslash inside Cirru EDN string"
+                      let
+                          esc $ &str:slice line (&+ idx 1) (&+ idx 2)
+                          next-idx $ &+ idx 2
+                        cond
+                            &= esc "|\""
+                            recur line next-idx n $ &str:concat acc "|\""
+                          (&= esc |\)
+                            recur line next-idx n $ &str:concat acc |\
+                          (&= esc |n)
+                            recur line next-idx n $ &str:concat acc "|\n"
+                          (&= esc |t)
+                            recur line next-idx n $ &str:concat acc "|\t"
+                          (&= esc |r)
+                            recur line next-idx n $ &str:concat acc "|"
+                          true $ Result :err $ &str:concat "|Unsupported escape in Cirru EDN: \\" esc
+                  true $ recur line (&+ idx 1) n $ &str:concat acc ch
+          :examples $ []
+          :schema $ quote $ Fn String Number Number String
+            -> $ Result app.wasi-cirru/ScanTextStep String
+        'split-cr-lines $ %{} 'CodeEntry (:doc "|Split text into lines stripping optional CR")
+          :code $ quote $ defn split-cr-lines (text start idx n acc)
+            if (&>= idx n)
+              if (&< start n)
+                let
+                    raw $ &str:slice text start n
+                    rlen $ &str:count raw
+                    clean $ if
+                      and (&> rlen 0)
+                        &=
+                          &str:slice raw (&- rlen 1) rlen
+                          , "|"
+                      &str:slice raw 0 $ &- rlen 1
+                      , raw
+                  append acc clean
+                , acc
+              if
+                &=
+                  &str:slice text idx $ &+ idx 1
+                  , "|\n"
+                let
+                    raw $ &str:slice text start idx
+                    rlen $ &str:count raw
+                    clean $ if
+                      and (&> rlen 0)
+                        &=
+                          &str:slice raw (&- rlen 1) rlen
+                          , "|"
+                      &str:slice raw 0 $ &- rlen 1
+                      , raw
+                  recur text (&+ idx 1) (&+ idx 1) n $ append acc clean
+                recur text start (&+ idx 1) n acc
+          :examples $ []
+          :schema $ quote $ Fn String Number Number Number (List String)
+            -> $ List String
+        'tokenize-line $ %{} 'CodeEntry (:doc "|Tokenize a single physical Cirru line")
+          :code $ quote $ defn tokenize-line (line idx n acc)
+            if (&>= idx n) (Result :ok acc)
+              let
+                  ch $ &str:slice line idx $ &+ idx 1
+                cond
+                    &= ch "| "
+                    recur line (&+ idx 1) n acc
+                  (&= ch |;) (Result :ok acc)
+                  (&= ch "|(")
+                    recur line (&+ idx 1) n $ append acc $ CirruTok :open
+                  (&= ch "|)")
+                    recur line (&+ idx 1) n $ append acc $ CirruTok :close
+                  (&= ch |$)
+                    let
+                        is-delim $ or
+                          &= (&+ idx 1) n
+                          let
+                              next-ch $ &str:slice line (&+ idx 1) (&+ idx 2)
+                            or (&= next-ch "| ") (&= next-ch "|)")
+                      if is-delim
+                        recur line (&+ idx 1) n $ append acc $ CirruTok :dollar
+                        let
+                            atom-res $ scan-atom line idx (&+ idx 1) n
+                          recur line (:next atom-res) n $ append acc $ CirruTok :atom (:text atom-res)
+                  (&= ch "|\"")
+                    match
+                      scan-quoted line (&+ idx 1) n |
+                      (:err msg) (Result :err msg)
+                      (:ok res)
+                        recur line (:next res) n $ append acc $ CirruTok :atom (:text res)
+                  true $ let
+                      atom-res $ scan-atom line idx (&+ idx 1) n
+                      atom-s $ :text atom-res
+                      next-idx $ :next atom-res
+                    if (&= atom-s |,) (recur line next-idx n acc)
+                      recur line next-idx n $ append acc $ CirruTok :atom atom-s
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (List app.wasi-cirru/CirruTok)
+            -> $ Result (List app.wasi-cirru/CirruTok) String
+      :ns $ %{} 'NsEntry
+        :doc "|Pure Static Core Cirru EDN parser and leaf formatter for WASI components"
+        :code $ quote $ ns app.wasi-cirru
+    'app.wasi-model $ %{} 'FileEntry
+      :defs $ {}
+        'ApplyOutcome $ %{} 'CodeEntry
+          :doc "|Result of applying one operation to PumilaDb, flagging persistence dirty bit"
+          :code $ quote $ defstruct ApplyOutcome (:db app.wasi-model/PumilaDb) (:dirty Bool)
+          :examples $ []
+          :schema $ quote StructDef
+        'ClientView $ %{} 'CodeEntry
+          :doc "|Projected session view matching app.twig.container/twig-container"
+          :code $ quote $ defstruct ClientView (:logged-in? Bool) (:session app.wasi-model/SessionRecord) (:reel-length Number)
+            :authed $ Option app.wasi-model/LoggedInView
+          :examples $ []
+          :schema $ quote StructDef
+        'CredentialsPair $ %{} 'CodeEntry (:doc "|Decoded username and password pair")
+          :code $ quote $ defstruct CredentialsPair (:username String) (:password String)
+          :examples $ []
+          :schema $ quote StructDef
+        'EmotionDraft $ %{} 'CodeEntry
+          :doc "|Wire payload for creating or updating an emotion"
+          :code $ quote $ defstruct EmotionDraft
+            :id $ Option String
+            :text $ Option String
+            :score $ Option Number
+            :color $ Option String
+          :examples $ []
+          :schema $ quote StructDef
+        'EmotionRecord $ %{} 'CodeEntry (:doc "|Closed emotion entity stored in PumilaDb")
+          :code $ quote $ defstruct EmotionRecord (:id String) (:text String) (:score Number) (:color String)
+          :examples $ []
+          :schema $ quote StructDef
+        'LoggedInView $ %{} 'CodeEntry
+          :doc "|Authenticated fields merged into ClientView when user is logged in"
+          :code $ quote $ defstruct LoggedInView (:user app.wasi-model/UserView) (:router app.wasi-model/RouterView) (:count Number) (:color String)
+          :examples $ []
+          :schema $ quote StructDef
+        'Md5RoundState $ %{} 'CodeEntry (:doc "|Four 32-bit MD5 digest state words")
+          :code $ quote $ defstruct Md5RoundState (:a Number) (:b Number) (:c Number) (:d Number)
+          :examples $ []
+          :schema $ quote StructDef
+        'MessageRecord $ %{} 'CodeEntry (:doc "|Transient session feedback notification record")
+          :code $ quote $ defstruct MessageRecord (:id String) (:text String)
+          :examples $ []
+          :schema $ quote StructDef
+        'MoodDraft $ %{} 'CodeEntry (:doc "|Wire payload for logging a mood entry")
+          :code $ quote $ defstruct MoodDraft
+            :emotion-id $ Option String
+            :text String
+          :examples $ []
+          :schema $ quote StructDef
+        'MoodRecord $ %{} 'CodeEntry (:doc "|Closed mood log entity stored in PumilaDb")
+          :code $ quote $ defstruct MoodRecord (:id String)
+            :emotion-id $ Option String
+            :text String
+            :time Number
+          :examples $ []
+          :schema $ quote StructDef
+        'PumilaDb $ %{} 'CodeEntry (:doc "|Closed root application database state")
+          :code $ quote $ defstruct PumilaDb
+            :sessions $ Map Number app.wasi-model/SessionRecord
+            :users $ Map String app.wasi-model/UserRecord
+          :examples $ []
+          :schema $ quote StructDef
+        'RouterState $ %{} 'CodeEntry (:doc "|Session client route state")
+          :code $ quote $ defstruct RouterState (:name Tag)
+            :data $ Option String
+            :title $ Option String
+          :examples $ []
+          :schema $ quote StructDef
+        'RouterView $ %{} 'CodeEntry
+          :doc "|Projected router state carrying closed route payload"
+          :code $ quote $ defstruct RouterView (:name Tag)
+            :title $ Option String
+            :data app.wasi-model/RouterViewData
+          :examples $ []
+          :schema $ quote StructDef
+        'RouterViewData $ %{} 'CodeEntry
+          :doc "|Closed per-route projection data matching twig-container"
+          :code $ quote $ defenum RouterViewData (:empty)
+            :home-data (Map String app.wasi-model/EmotionRecord) (Map String app.wasi-model/MoodRecord)
+            :history-data (Map String app.wasi-model/EmotionRecord) (Map String app.wasi-model/MoodRecord)
+            :emotions-data $ Map String app.wasi-model/EmotionRecord
+            :edit-emotion-data $ Option app.wasi-model/EmotionRecord
+            :profile-data $ Map Number $ Option String
+          :examples $ []
+          :schema $ quote EnumDef
+        'SessionRecord $ %{} 'CodeEntry (:doc "|Connected client session record")
+          :code $ quote $ defstruct SessionRecord (:id Number)
+            :user-id $ Option String
+            :nickname $ Option String
+            :router app.wasi-model/RouterState
+            :messages $ Map String app.wasi-model/MessageRecord
+          :examples $ []
+          :schema $ quote StructDef
+        'UserRecord $ %{} 'CodeEntry (:doc "|Persisted user account record")
+          :code $ quote $ defstruct UserRecord (:id String) (:name String) (:nickname String)
+            :avatar $ Option String
+            :password String
+            :emotions $ Map String app.wasi-model/EmotionRecord
+            :moods $ Map String app.wasi-model/MoodRecord
+          :examples $ []
+          :schema $ quote StructDef
+        'UserView $ %{} 'CodeEntry
+          :doc "|Public user projection excluding password and moods"
+          :code $ quote $ defstruct UserView (:id String) (:name String) (:nickname String)
+            :avatar $ Option String
+            :emotions $ Map String app.wasi-model/EmotionRecord
+          :examples $ []
+          :schema $ quote StructDef
+        'WireOp $ %{} 'CodeEntry
+          :doc "|Closed client wire operation matching ws-edn protocol"
+          :code $ quote $ defenum WireOp (:session/remove-message String) (:user/log-in String String) (:user/sign-up String String) (:user/log-out) (:router/change app.wasi-model/RouterState) (:emotion/create-one app.wasi-model/EmotionDraft) (:emotion/remove-one String) (:mood/create-one app.wasi-model/MoodDraft) (:mood/remove-one String)
+          :examples $ []
+          :schema $ quote EnumDef
+        'add32 $ %{} 'CodeEntry
+          :doc "|32-bit modular addition keeping signed i32 range"
+          :code $ quote $ defn add32 (a b)
+            let
+                s $ &+ a b
+              if (&>= s 2147483648) (&- s 4294967296)
+                if (&< s -2147483648) (&+ s 4294967296) s
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+        'apply-connect $ %{} 'CodeEntry (:doc "|Register a new session in PumilaDb")
+          :code $ quote $ defn apply-connect (db sid)
+            let
+                sess $ empty-session sid
+                next-sessions $ assoc (:sessions db) sid sess
+              ApplyOutcome :db (assoc db :sessions next-sessions) :dirty false
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb Number (-> app.wasi-model/ApplyOutcome)
+        'apply-disconnect $ %{} 'CodeEntry (:doc "|Remove a closed session from PumilaDb")
+          :code $ quote $ defn apply-disconnect (db sid)
+            ApplyOutcome :db
+              assoc db :sessions $ dissoc (:sessions db) sid
+              , :dirty false
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb Number (-> app.wasi-model/ApplyOutcome)
+        'apply-emotion-create $ %{} 'CodeEntry
+          :doc "|Create or update an emotion for authenticated user"
+          :code $ quote $ defn apply-emotion-create (db draft sid op-id)
+            match (lookup-authed-user db sid)
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some user)
+                let
+                    eid $ .unwrap-or (:id draft) op-id
+                    prev? $ &map:get (:emotions user) eid
+                    base $ .unwrap-or prev? $ EmotionRecord :id eid :text | :score 0 :color "|hsl(0,0%,90%,1)"
+                    next-text $ .unwrap-or (:text draft) (:text base)
+                    next-score $ .unwrap-or (:score draft) (:score base)
+                    next-color $ .unwrap-or (:color draft) (:color base)
+                    next-emotion $ EmotionRecord :id eid :text next-text :score next-score :color next-color
+                    next-user $ assoc user :emotions $ assoc (:emotions user) eid next-emotion
+                    next-users $ assoc (:users db) (:id user) next-user
+                  ApplyOutcome :db (assoc db :users next-users) :dirty true
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb app.wasi-model/EmotionDraft Number String (-> app.wasi-model/ApplyOutcome)
+        'apply-emotion-remove $ %{} 'CodeEntry (:doc "|Remove an emotion by id for authenticated user")
+          :code $ quote $ defn apply-emotion-remove (db eid sid)
+            match (lookup-authed-user db sid)
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some user)
+                let
+                    next-user $ assoc user :emotions $ dissoc (:emotions user) eid
+                    next-users $ assoc (:users db) (:id user) next-user
+                  ApplyOutcome :db (assoc db :users next-users) :dirty true
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb String Number (-> app.wasi-model/ApplyOutcome)
+        'apply-mood-create $ %{} 'CodeEntry (:doc "|Log a mood entry for authenticated user")
+          :code $ quote $ defn apply-mood-create (db draft sid op-id op-time)
+            match (lookup-authed-user db sid)
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some user)
+                let
+                    mood $ MoodRecord :id op-id :emotion-id (:emotion-id draft) :text (:text draft) :time op-time
+                    next-user $ assoc user :moods $ assoc (:moods user) op-id mood
+                    next-users $ assoc (:users db) (:id user) next-user
+                  ApplyOutcome :db (assoc db :users next-users) :dirty true
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb app.wasi-model/MoodDraft Number String Number (-> app.wasi-model/ApplyOutcome)
+        'apply-mood-remove $ %{} 'CodeEntry
+          :doc "|Remove a mood entry by id for authenticated user"
+          :code $ quote $ defn apply-mood-remove (db mid sid)
+            match (lookup-authed-user db sid)
+              (:none) (ApplyOutcome :db db :dirty false)
+              (:some user)
+                let
+                    next-user $ assoc user :moods $ dissoc (:moods user) mid
+                    next-users $ assoc (:users db) (:id user) next-user
+                  ApplyOutcome :db (assoc db :users next-users) :dirty true
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb String Number (-> app.wasi-model/ApplyOutcome)
+        'apply-session-remove-message $ %{} 'CodeEntry (:doc "|Dismiss a feedback message from session")
+          :code $ quote $ defn apply-session-remove-message (db msg-id sid)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                next-sess $ assoc sess :messages $ dissoc (:messages sess) msg-id
+              ApplyOutcome :db
+                assoc db :sessions $ assoc (:sessions db) sid next-sess
+                , :dirty false
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb String Number (-> app.wasi-model/ApplyOutcome)
+        'apply-user-log-in $ %{} 'CodeEntry
+          :doc "|Authenticate session against stored user and MD5 digest"
+          :code $ quote $ defn apply-user-log-in (db username password sid op-id)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                found $ find-user-by-name (:users db) username
+                next-sess $ match found
+                  (:some user)
+                    if
+                      &= (md5-hex password) (:password user)
+                      assoc sess :user-id $ Some $ :id user
+                      let
+                          msg $ MessageRecord :id op-id :text $ &str:concat "|Wrong password for " username
+                        assoc sess :messages $ assoc (:messages sess) op-id msg
+                  (:none)
+                    let
+                        msg $ MessageRecord :id op-id :text $ &str:concat "|No user named: " username
+                      assoc sess :messages $ assoc (:messages sess) op-id msg
+              ApplyOutcome :db
+                assoc db :sessions $ assoc (:sessions db) sid next-sess
+                , :dirty false
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb String String Number String (-> app.wasi-model/ApplyOutcome)
+        'apply-user-log-out $ %{} 'CodeEntry (:doc "|Clear authenticated user on session")
+          :code $ quote $ defn apply-user-log-out (db sid)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                next-sess $ assoc sess :user-id None
+              ApplyOutcome :db
+                assoc db :sessions $ assoc (:sessions db) sid next-sess
+                , :dirty false
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb Number (-> app.wasi-model/ApplyOutcome)
+        'apply-user-sign-up $ %{} 'CodeEntry
+          :doc "|Register a new user with MD5 digest or emit duplicate-name message"
+          :code $ quote $ defn apply-user-sign-up (db username password sid op-id)
+            let
+                sess $ .unwrap-or
+                  &map:get (:sessions db) sid
+                  empty-session sid
+                found $ find-user-by-name (:users db) username
+              match found
+                (:some _)
+                  let
+                      msg $ MessageRecord :id op-id :text $ &str:concat "|Name is taken: " username
+                      next-sess $ assoc sess :messages $ assoc (:messages sess) op-id msg
+                    ApplyOutcome :db
+                      assoc db :sessions $ assoc (:sessions db) sid next-sess
+                      , :dirty false
+                (:none)
+                  let
+                      user $ UserRecord :id op-id :name username :nickname username :avatar None :password (md5-hex password) :emotions ({}) :moods $ {}
+                      next-sess $ assoc sess :user-id $ Some op-id
+                      next-sessions $ assoc (:sessions db) sid next-sess
+                      next-users $ assoc (:users db) op-id user
+                    ApplyOutcome :db (PumilaDb :sessions next-sessions :users next-users) :dirty true
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb String String Number String (-> app.wasi-model/ApplyOutcome)
+        'apply-wire-op $ %{} 'CodeEntry (:doc "|Apply closed WireOp to PumilaDb")
+          :code $ quote $ defn apply-wire-op (db op sid op-id op-time)
+            match op
+              (:session/remove-message id) (apply-session-remove-message db id sid)
+              (:user/log-in username password) (apply-user-log-in db username password sid op-id)
+              (:user/sign-up username password) (apply-user-sign-up db username password sid op-id)
+              (:user/log-out) (apply-user-log-out db sid)
+              (:router/change router)
+                let
+                    sess $ .unwrap-or
+                      &map:get (:sessions db) sid
+                      empty-session sid
+                    next-sess $ assoc sess :router router
+                  ApplyOutcome :db
+                    assoc db :sessions $ assoc (:sessions db) sid next-sess
+                    , :dirty false
+              (:emotion/create-one draft) (apply-emotion-create db draft sid op-id)
+              (:emotion/remove-one eid) (apply-emotion-remove db eid sid)
+              (:mood/create-one draft) (apply-mood-create db draft sid op-id op-time)
+              (:mood/remove-one mid) (apply-mood-remove db mid sid)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb app.wasi-model/WireOp Number String Number (-> app.wasi-model/ApplyOutcome)
+        'bytes->hex $ %{} 'CodeEntry
+          :doc "|Format list of byte integers 0..255 into lowercase hex string"
+          :code $ quote $ defn bytes->hex (bs idx total acc)
+            if (&>= idx total) acc $ let
+                b $ &list:nth bs idx
+                hi $ bit-and (bit-shr b 4) 15
+                lo $ bit-and b 15
+              recur bs (&+ idx 1) total $ &str:concat acc $ &str:concat (hex-nibble hi) (hex-nibble lo)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number String (-> String)
+        'cat $ %{} 'CodeEntry (:doc "|Concatenate a list of strings")
+          :code $ quote $ defn cat (xs)
+            foldl xs | $ fn (acc s) (&str:concat acc s)
+          :examples $ []
+          :schema $ quote $ Fn (List String) (-> String)
+        'default-router $ %{} 'CodeEntry
+          :doc "|Default initial router state matching schema/session"
+          :code $ quote $ defn default-router () (RouterState :name :home :data None :title None)
+          :examples $ []
+          :schema $ quote $ Fn (-> app.wasi-model/RouterState)
+        'deterministic-hex-color $ %{} 'CodeEntry
+          :doc "|Pure deterministic #rrggbb accent color replacing rand-hex-color!"
+          :code $ quote $ defn deterministic-hex-color (now-ms reel-length)
+            let
+                now24 $ floor $ &- now-ms
+                  &* 16777216 $ floor $ &/ now-ms 16777216
+                reel8 $ floor $ &- reel-length
+                  &* 256 $ floor $ &/ reel-length 256
+                mix0 $ bit-xor now24 $ &* reel8 65793
+                r $ bit-or
+                  bit-and (bit-shr mix0 16) 127
+                  , 96
+                g $ bit-or
+                  bit-and (bit-shr mix0 8) 127
+                  , 96
+                b $ bit-or (bit-and mix0 127) 96
+              &str:concat |# $ bytes->hex ([] r g b) 0 3 |
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> String)
+        'diff-client-view-patch $ %{} 'CodeEntry
+          :doc "|Diff previous ClientView option against next ClientView into :: :patch EDN string"
+          :code $ quote $ defn diff-client-view-patch (prev? next-view)
+            match prev?
+              (:none)
+                Some $ &str:concat "|:: :patch $ [] (:: :replace " $ &str:concat (fmt-client-view next-view) "|)"
+              (:some prev)
+                if
+                  not $ &= (:logged-in? prev) (:logged-in? next-view)
+                  Some $ &str:concat "|:: :patch $ [] (:: :replace " $ &str:concat (fmt-client-view next-view) "|)"
+                  let
+                      ops0 $ if
+                        &= (:reel-length prev) (:reel-length next-view)
+                        []
+                        [] $ &str:concat "|(:: :assoc :reel-length " $ &str:concat
+                          cirru/fmt-num $ :reel-length next-view
+                          , "|)"
+                      ops1 $ if
+                        session-eq? (:session prev) (:session next-view)
+                        , ops0 $ append ops0
+                          &str:concat "|(:: :assoc :session " $ &str:concat
+                            fmt-session $ :session next-view
+                            , "|)"
+                      ops $ match (:authed next-view)
+                        (:none) ops1
+                        (:some na)
+                          match (:authed prev)
+                            (:none) ops1
+                            (:some pa) (diff-logged-in-ops pa na ops1)
+                    if
+                      &= (&list:count ops) 0
+                      , None $ Some $ &str:concat "|:: :patch $ [] " (join-spaces ops)
+          :examples $ []
+          :schema $ quote $ Fn (Option app.wasi-model/ClientView) app.wasi-model/ClientView
+            -> $ Option String
+          :tests $ [] $ %{} 'TestEntry (:name |compat-with-apply-server-patch)
+            :code $ quote $ let
+                db0 $ empty-db
+                c1 $ apply-connect db0 1
+                db1 $ :db c1
+                signup-wire $ format-cirru-edn $ :: :user/sign-up ([] |alice |123456)
+                op1 $ .unwrap $ parse-wire-op signup-wire
+                s1 $ apply-wire-op db1 op1 1 |u1 100
+                db2 $ :db s1
+                emo-wire $ format-cirru-edn $ :: :emotion/create-one
+                  {} (:text |Calm) (:score |8) (:color |#44aa88)
+                op2 $ .unwrap $ parse-wire-op emo-wire
+                s2 $ apply-wire-op db2 op2 1 |e1 101
+                db3 $ :db s2
+                mood-wire $ format-cirru-edn $ :: :mood/create-one
+                  {} (:emotion-id |e1) (:text |Morning)
+                op3 $ .unwrap $ parse-wire-op mood-wire
+                s3 $ apply-wire-op db3 op3 1 |m1 102
+                db4 $ :db s3
+                v1 $ project-client-view db2
+                  .unwrap $ &map:get (:sessions db2) 1
+                  , 1 100
+                v2 $ project-client-view db4
+                  .unwrap $ &map:get (:sessions db4) 1
+                  , 3 102
+                patch1 $ .unwrap $ diff-client-view-patch None v1
+                patch2 $ .unwrap $ diff-client-view-patch (Some v1) v2
+                parsed-p1 $ parse-cirru-edn patch1
+                parsed-p2 $ parse-cirru-edn patch2
+                changes1 $ recollect.schema/decode-changes $ .unwrap (nth parsed-p1 1)
+                changes2 $ recollect.schema/decode-changes $ .unwrap (nth parsed-p2 1)
+                store1 $ .unwrap $ app.schema/apply-server-patch None changes1
+                store2 $ .unwrap $ app.schema/apply-server-patch (Some store1) changes2
+                snap $ fmt-db-snapshot db4
+                restored $ .unwrap $ parse-db-snapshot snap
+              assert= (Some true) (get store2 :logged-in?)
+              assert= (Result :ok |alice)
+                get-in store2 $ [] :user :name
+              assert= (Result :ok 8)
+                get-in store2 $ [] :router :data :emotions |e1 :score
+              assert= (Result :ok |Morning)
+                get-in store2 $ [] :router :data :moods |m1 :text
+              assert= (Some true)
+                .map
+                  &map:get (:users restored) |u1
+                  fn (u)
+                    = (:password u) (md5-hex |123456)
+        'diff-emotion-map-splice $ %{} 'CodeEntry
+          :doc "|Compute :: :map-splice Cirru EDN op when mood maps differ"
+          :code $ quote $ defn diff-emotion-map-splice (prev-moods next-moods)
+            let
+                removed $ &map:fold-kv prev-moods ([])
+                  fn (acc k _v)
+                    match (&map:get next-moods k)
+                      (:some _) acc
+                      (:none)
+                        append acc $ cirru/fmt-str k
+                added $ &map:fold-kv next-moods ([])
+                  fn (acc k m)
+                    let
+                        same $ match (&map:get prev-moods k)
+                          (:some pm) (mood-eq? pm m)
+                          (:none) false
+                      if same acc $ append acc $ &str:concat "|("
+                        &str:concat (cirru/fmt-str k)
+                          &str:concat "| " $ &str:concat (fmt-mood m) "|)"
+                rem-str $ if
+                  &= (&list:count removed) 0
+                  , "|(#{})" $ &str:concat "|(#{} "
+                    &str:concat (join-spaces removed) "|)"
+                add-str $ if
+                  &= (&list:count added) 0
+                  , "|({})" $ &str:concat "|({} "
+                    &str:concat (join-spaces added) "|)"
+              &str:concat "|(:: :map-splice " $ &str:concat rem-str $ &str:concat "| " (&str:concat add-str "|)")
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/MoodRecord) (Map String app.wasi-model/MoodRecord) (-> String)
+        'diff-logged-in-ops $ %{} 'CodeEntry
+          :doc "|Collect granular change ops across LoggedInView fields"
+          :code $ quote $ defn diff-logged-in-ops (pa na ops0)
+            let
+                ops1 $ if
+                  user-view-eq? (:user pa) (:user na)
+                  , ops0 $ append ops0
+                    &str:concat "|(:: :assoc :user " $ &str:concat
+                      fmt-user-view $ :user na
+                      , "|)"
+                ops2 $ if
+                  &= (:count pa) (:count na)
+                  , ops1 $ append ops1
+                    &str:concat "|(:: :assoc :count " $ &str:concat
+                      cirru/fmt-num $ :count na
+                      , "|)"
+                ops3 $ if
+                  &= (:color pa) (:color na)
+                  , ops2 $ append ops2
+                    &str:concat "|(:: :assoc :color " $ &str:concat
+                      cirru/fmt-str $ :color na
+                      , "|)"
+                pr $ :router pa
+                nr $ :router na
+              if (router-view-eq? pr nr) ops3 $ let
+                  granular? $ match (:data pr)
+                    (:home-data pe _pm)
+                      match (:data nr)
+                        (:home-data ne _nm)
+                          and
+                            &= (:name pr) (:name nr)
+                            and
+                              opt-str-eq? (:title pr) (:title nr)
+                              emotion-map-eq? pe ne
+                        _ false
+                    (:history-data pe _pm)
+                      match (:data nr)
+                        (:history-data ne _nm)
+                          and
+                            &= (:name pr) (:name nr)
+                            and
+                              opt-str-eq? (:title pr) (:title nr)
+                              emotion-map-eq? pe ne
+                        _ false
+                    _ false
+                if granular?
+                  match (:data pr)
+                    (:home-data _ pm)
+                      match (:data nr)
+                        (:home-data _ nm)
+                          append ops3 $ &str:concat "|(:: :update :router (:: :update :data (:: :update :moods " $ &str:concat (diff-emotion-map-splice pm nm) "|)))"
+                        _ ops3
+                    (:history-data _ pm)
+                      match (:data nr)
+                        (:history-data _ nm)
+                          append ops3 $ &str:concat "|(:: :update :router (:: :update :data (:: :update :moods " $ &str:concat (diff-emotion-map-splice pm nm) "|)))"
+                        _ ops3
+                    _ ops3
+                  append ops3 $ &str:concat "|(:: :assoc :router " $ &str:concat (fmt-router-view nr) "|)"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/LoggedInView app.wasi-model/LoggedInView (List String)
+            -> $ List String
+        'emotion-eq? $ %{} 'CodeEntry (:doc "|Structural equality on EmotionRecord")
+          :code $ quote $ defn emotion-eq? (a b)
+            and
+              &= (:id a) (:id b)
+              and
+                &= (:text a) (:text b)
+                and
+                  &= (:score a) (:score b)
+                  &= (:color a) (:color b)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/EmotionRecord app.wasi-model/EmotionRecord (-> Bool)
+        'emotion-map-eq? $ %{} 'CodeEntry (:doc "|Structural equality on Map String EmotionRecord")
+          :code $ quote $ defn emotion-map-eq? (a b)
+            if
+              not $ &= (&map:count a) (&map:count b)
+              , false $ &map:fold-kv a true $ fn (acc k ea)
+                if (not acc) false $ match (&map:get b k)
+                  (:none) false
+                  (:some eb) (emotion-eq? ea eb)
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/EmotionRecord) (Map String app.wasi-model/EmotionRecord) (-> Bool)
+        'empty-db $ %{} 'CodeEntry (:doc "|Construct empty PumilaDb")
+          :code $ quote $ defn empty-db ()
+            PumilaDb :sessions ({}) :users $ {}
+          :examples $ []
+          :schema $ quote $ Fn (-> app.wasi-model/PumilaDb)
+        'empty-session $ %{} 'CodeEntry
+          :doc "|Construct fresh disconnected SessionRecord for sid"
+          :code $ quote $ defn empty-session (sid)
+            SessionRecord :id sid :user-id None :nickname None :router (default-router) :messages $ {}
+          :examples $ []
+          :schema $ quote $ Fn Number (-> app.wasi-model/SessionRecord)
+        'find-user-by-name $ %{} 'CodeEntry (:doc "|Find UserRecord matching username")
+          :code $ quote $ defn find-user-by-name (users username)
+            &map:fold-kv users None $ fn (acc _k user)
+              match acc
+                (:some _) acc
+                (:none)
+                  if
+                    &= (:name user) username
+                    Some user
+                    , None
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/UserRecord) String
+            -> $ Option app.wasi-model/UserRecord
+        'fmt-client-view $ %{} 'CodeEntry
+          :doc "|Format ClientView as plain {} Cirru EDN map compatible with recollect"
+          :code $ quote $ defn fmt-client-view (v)
+            let
+                base $ cat $ [] "|(:logged-in? "
+                  cirru/fmt-bool $ :logged-in? v
+                  , "|) (:session "
+                    fmt-session $ :session v
+                    , "|) (:reel-length "
+                      cirru/fmt-num $ :reel-length v
+                      , "|)"
+              match (:authed v)
+                (:none)
+                  cat $ [] "|({} " base "|)"
+                (:some a)
+                  cat $ [] "|({} " base "| (:user "
+                    fmt-user-view $ :user a
+                    , "|) (:router "
+                      fmt-router-view $ :router a
+                      , "|) (:count "
+                        cirru/fmt-num $ :count a
+                        , "|) (:color "
+                          cirru/fmt-str $ :color a
+                          , "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/ClientView (-> String)
+        'fmt-db-snapshot $ %{} 'CodeEntry
+          :doc "|Format PumilaDb users into storage.cirru compatible Cirru EDN"
+          :code $ quote $ defn fmt-db-snapshot (db)
+            let
+                user-entries $ &map:fold-kv (:users db) ([])
+                  fn (acc uid u)
+                    append acc $ &str:concat "|(" $ &str:concat (cirru/fmt-str uid)
+                      &str:concat "| " $ &str:concat (fmt-user-record u) "|)"
+                users-body $ if
+                  &= (&list:count user-entries) 0
+                  , "|({})" $ &str:concat "|({} "
+                    &str:concat (join-spaces user-entries) "|)"
+              &str:concat "|{} (:sessions ({})) (:users " $ &str:concat users-body "|)\n"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb (-> String)
+        'fmt-emotion $ %{} 'CodeEntry (:doc "|Format EmotionRecord as plain {} Cirru EDN map")
+          :code $ quote $ defn fmt-emotion (e)
+            &str:concat "|({} (:id " $ &str:concat
+              cirru/fmt-str $ :id e
+              &str:concat "|) (:text " $ &str:concat
+                cirru/fmt-str $ :text e
+                &str:concat "|) (:score " $ &str:concat
+                  cirru/fmt-num $ :score e
+                  &str:concat "|) (:color " $ &str:concat
+                    cirru/fmt-str $ :color e
+                    , "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/EmotionRecord (-> String)
+        'fmt-emotion-map $ %{} 'CodeEntry
+          :doc "|Format Map String EmotionRecord as plain {} Cirru EDN map"
+          :code $ quote $ defn fmt-emotion-map (m)
+            let
+                entries $ &map:fold-kv m ([])
+                  fn (acc k e)
+                    append acc $ &str:concat "|(" $ &str:concat (cirru/fmt-str k)
+                      &str:concat "| " $ &str:concat (fmt-emotion e) "|)"
+              if
+                &= (&list:count entries) 0
+                , "|({})" $ &str:concat "|({} " $ &str:concat (join-spaces entries) "|)"
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/EmotionRecord) (-> String)
+        'fmt-message $ %{} 'CodeEntry (:doc "|Format MessageRecord as plain {} Cirru EDN map")
+          :code $ quote $ defn fmt-message (m)
+            &str:concat "|({} (:id " $ &str:concat
+              cirru/fmt-str $ :id m
+              &str:concat "|) (:text " $ &str:concat
+                cirru/fmt-str $ :text m
+                , "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/MessageRecord (-> String)
+        'fmt-messages-map $ %{} 'CodeEntry
+          :doc "|Format Map String MessageRecord as plain {} Cirru EDN map"
+          :code $ quote $ defn fmt-messages-map (m)
+            let
+                entries $ &map:fold-kv m ([])
+                  fn (acc k msg)
+                    append acc $ &str:concat "|(" $ &str:concat (cirru/fmt-str k)
+                      &str:concat "| " $ &str:concat (fmt-message msg) "|)"
+              if
+                &= (&list:count entries) 0
+                , "|({})" $ &str:concat "|({} " $ &str:concat (join-spaces entries) "|)"
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/MessageRecord) (-> String)
+        'fmt-mood $ %{} 'CodeEntry (:doc "|Format MoodRecord as plain {} Cirru EDN map")
+          :code $ quote $ defn fmt-mood (m)
+            &str:concat "|({} (:id " $ &str:concat
+              cirru/fmt-str $ :id m
+              &str:concat "|) (:emotion-id " $ &str:concat
+                cirru/fmt-opt-str $ :emotion-id m
+                &str:concat "|) (:text " $ &str:concat
+                  cirru/fmt-str $ :text m
+                  &str:concat "|) (:time " $ &str:concat
+                    cirru/fmt-num $ :time m
+                    , "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/MoodRecord (-> String)
+        'fmt-mood-map $ %{} 'CodeEntry
+          :doc "|Format Map String MoodRecord as plain {} Cirru EDN map"
+          :code $ quote $ defn fmt-mood-map (m)
+            let
+                entries $ &map:fold-kv m ([])
+                  fn (acc k md)
+                    append acc $ &str:concat "|(" $ &str:concat (cirru/fmt-str k)
+                      &str:concat "| " $ &str:concat (fmt-mood md) "|)"
+              if
+                &= (&list:count entries) 0
+                , "|({})" $ &str:concat "|({} " $ &str:concat (join-spaces entries) "|)"
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/MoodRecord) (-> String)
+        'fmt-profile-map $ %{} 'CodeEntry
+          :doc "|Format profile member map Map Number (Option String)"
+          :code $ quote $ defn fmt-profile-map (m)
+            let
+                entries $ &map:fold-kv m ([])
+                  fn (acc sid uname?)
+                    append acc $ &str:concat "|(" $ &str:concat (cirru/fmt-num sid)
+                      &str:concat "| " $ &str:concat (cirru/fmt-opt-str uname?) "|)"
+              if
+                &= (&list:count entries) 0
+                , "|({})" $ &str:concat "|({} " $ &str:concat (join-spaces entries) "|)"
+          :examples $ []
+          :schema $ quote $ Fn
+            Map Number $ Option String
+            -> String
+        'fmt-router-state $ %{} 'CodeEntry (:doc "|Format RouterState as plain {} Cirru EDN map")
+          :code $ quote $ defn fmt-router-state (r)
+            &str:concat "|({} (:name :" $ &str:concat
+              route-tag->str $ :name r
+              &str:concat "|) (:data " $ &str:concat
+                cirru/fmt-opt-str $ :data r
+                &str:concat "|) (:title " $ &str:concat
+                  cirru/fmt-opt-str $ :title r
+                  , "|) (:router nil))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/RouterState (-> String)
+        'fmt-router-view $ %{} 'CodeEntry (:doc "|Format RouterView as plain {} Cirru EDN map")
+          :code $ quote $ defn fmt-router-view (r)
+            let
+                data-str $ match (:data r)
+                  (:empty) "|({})"
+                  (:home-data em md)
+                    &str:concat "|({} (:emotions " $ &str:concat (fmt-emotion-map em)
+                      &str:concat "|) (:moods " $ &str:concat (fmt-mood-map md) "|))"
+                  (:history-data em md)
+                    &str:concat "|({} (:emotions " $ &str:concat (fmt-emotion-map em)
+                      &str:concat "|) (:moods " $ &str:concat (fmt-mood-map md) "|))"
+                  (:emotions-data em) (fmt-emotion-map em)
+                  (:edit-emotion-data eo)
+                    match eo
+                      (:none) |nil
+                      (:some e) (fmt-emotion e)
+                  (:profile-data pm) (fmt-profile-map pm)
+              &str:concat "|({} (:name :" $ &str:concat
+                route-tag->str $ :name r
+                &str:concat "|) (:title " $ &str:concat
+                  cirru/fmt-opt-str $ :title r
+                  &str:concat "|) (:router nil) (:data " $ &str:concat data-str "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/RouterView (-> String)
+        'fmt-session $ %{} 'CodeEntry (:doc "|Format SessionRecord as plain {} Cirru EDN map")
+          :code $ quote $ defn fmt-session (s)
+            cat $ [] "|({} (:id "
+              cirru/fmt-num $ :id s
+              , "|) (:user-id "
+                cirru/fmt-opt-str $ :user-id s
+                , "|) (:nickname "
+                  cirru/fmt-opt-str $ :nickname s
+                  , "|) (:router "
+                    fmt-router-state $ :router s
+                    , "|) (:messages "
+                      fmt-messages-map $ :messages s
+                      , "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/SessionRecord (-> String)
+        'fmt-user-record $ %{} 'CodeEntry
+          :doc "|Format UserRecord as plain {} Cirru EDN map for persistence"
+          :code $ quote $ defn fmt-user-record (u)
+            cat $ [] "|({} (:id "
+              cirru/fmt-str $ :id u
+              , "|) (:name "
+                cirru/fmt-str $ :name u
+                , "|) (:nickname "
+                  cirru/fmt-str $ :nickname u
+                  , "|) (:avatar "
+                    cirru/fmt-opt-str $ :avatar u
+                    , "|) (:password "
+                      cirru/fmt-str $ :password u
+                      , "|) (:emotions "
+                        fmt-emotion-map $ :emotions u
+                        , "|) (:moods "
+                          fmt-mood-map $ :moods u
+                          , "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/UserRecord (-> String)
+        'fmt-user-view $ %{} 'CodeEntry
+          :doc "|Format UserView (without password or moods) as plain {} Cirru EDN map"
+          :code $ quote $ defn fmt-user-view (u)
+            cat $ [] "|({} (:id "
+              cirru/fmt-str $ :id u
+              , "|) (:name "
+                cirru/fmt-str $ :name u
+                , "|) (:nickname "
+                  cirru/fmt-str $ :nickname u
+                  , "|) (:avatar "
+                    cirru/fmt-opt-str $ :avatar u
+                    , "|) (:emotions "
+                      fmt-emotion-map $ :emotions u
+                      , "|))"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/UserView (-> String)
+        'hex-nibble $ %{} 'CodeEntry (:doc "|Lowercase hex character for 0..15")
+          :code $ quote $ defn hex-nibble (n)
+            &str:slice |0123456789abcdef n $ &+ n 1
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+        'insert-top-mood $ %{} 'CodeEntry
+          :doc "|Insert MoodRecord into descending time-sorted list bounded to 8 elements"
+          :code $ quote $ defn insert-top-mood (sorted m idx acc inserted?)
+            let
+                len $ &list:count sorted
+              if (&>= idx len)
+                let
+                    tail-acc $ if inserted? acc $ append acc m
+                  if
+                    &> (&list:count tail-acc) 8
+                    &list:slice tail-acc 0 8
+                    , tail-acc
+                let
+                    cur $ &list:nth sorted idx
+                  if
+                    and (not inserted?)
+                      &> (:time m) (:time cur)
+                    recur sorted m (&+ idx 1)
+                      append (append acc m) cur
+                      , true
+                    recur sorted m (&+ idx 1) (append acc cur) inserted?
+          :examples $ []
+          :schema $ quote $ Fn (List app.wasi-model/MoodRecord) app.wasi-model/MoodRecord Number (List app.wasi-model/MoodRecord) Bool
+            -> $ List app.wasi-model/MoodRecord
+        'join-spaces $ %{} 'CodeEntry (:doc "|Join a list of strings with single spaces")
+          :code $ quote $ defn join-spaces (xs)
+            foldl xs | $ fn (acc s)
+              if (&= acc |) s $ &str:concat acc $ &str:concat "| " s
+          :examples $ []
+          :schema $ quote $ Fn (List String) (-> String)
+        'lookup-authed-user $ %{} 'CodeEntry
+          :doc "|Look up authenticated UserRecord for session sid"
+          :code $ quote $ defn lookup-authed-user (db sid)
+            match
+              &map:get (:sessions db) sid
+              (:none) None
+              (:some sess)
+                match (:user-id sess)
+                  (:none) None
+                  (:some uid)
+                    &map:get (:users db) uid
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb Number
+            -> $ Option app.wasi-model/UserRecord
+        'md5-compress-block $ %{} 'CodeEntry
+          :doc "|Execute 64 MD5 compression rounds on one 64-byte block"
+          :code $ quote $ defn md5-compress-block (bytes offset st ks ss)
+            let
+                words $ md5-words-from-block bytes offset 0 $ []
+                res $ md5-round-step words 0 st ks ss
+              Md5RoundState :a
+                add32 (:a st) (:a res)
+                , :b
+                  add32 (:b st) (:b res)
+                  , :c
+                    add32 (:c st) (:c res)
+                    , :d $ add32 (:d st) (:d res)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number app.wasi-model/Md5RoundState (List Number) (List Number) (-> app.wasi-model/Md5RoundState)
+        'md5-hex $ %{} 'CodeEntry
+          :doc "|Pure-Calcit RFC 1321 MD5 lowercase hex digest matching calcit.std.hash/md5"
+          :code $ quote $ defn md5-hex (input)
+            let
+                raw $ string->utf8-bytes input
+                padded $ md5-pad-bytes raw
+                init-st $ Md5RoundState :a 1732584193 :b -271733879 :c -1732584194 :d 271733878
+                ks $ md5-k-list
+                ss $ md5-s-list
+                final-st $ md5-process-blocks padded 0 (&list:count padded) init-st ks ss
+              &str:concat
+                md5-word->le-hex $ :a final-st
+                &str:concat
+                  md5-word->le-hex $ :b final-st
+                  &str:concat
+                    md5-word->le-hex $ :c final-st
+                    md5-word->le-hex $ :d final-st
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+          :tests $ [] $ %{} 'TestEntry (:name |rfc1321-vectors)
+            :code $ quote $ do
+              assert= |d41d8cd98f00b204e9800998ecf8427e $ md5-hex |
+              assert= |0cc175b9c0f1b6a831c399e269772661 $ md5-hex |a
+              assert= |900150983cd24fb0d6963f7d28e17f72 $ md5-hex |abc
+              assert= |f96b697d7cb7938d525a2f31aaf161d0 $ md5-hex "|message digest"
+              assert= |e10adc3949ba59abbe56e057f20f883e $ md5-hex |123456
+        'md5-k-list $ %{} 'CodeEntry (:doc "|64 signed 32-bit RFC 1321 sine constants")
+          :code $ quote $ defn md5-k-list ()
+            [] -680876936 -389564586 606105819 -1044525330 -176418897 1200080426 -1473231341 -45705983 1770035416 -1958414417 -42063 -1990404162 1804603682 -40341101 -1502002290 1236535329 -165796510 -1069501632 643717713 -373897302 -701558691 38016083 -660478335 -405537848 568446438 -1019803690 -187363961 1163531501 -1444681467 -51403784 1735328473 -1926607734 -378558 -2022574463 1839030562 -35309556 -1530992060 1272893353 -155497632 -1094730640 681279174 -358537222 -722521979 76029189 -640364487 -421815835 530742520 -995338651 -198630844 1126891415 -1416354905 -57434055 1700485571 -1894986606 -1051523 -2054922799 1873313359 -30611744 -1560198380 1309151649 -145523070 -1120210379 718787259 -343485551
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ List Number
+        'md5-pad-bytes $ %{} 'CodeEntry (:doc "|Apply RFC 1321 bit padding to UTF-8 input bytes")
+          :code $ quote $ defn md5-pad-bytes (raw)
+            let
+                orig-len $ &list:count raw
+                bit-lo $ &* orig-len 8
+                with-80 $ append raw 128
+                padded-zeros $ md5-zero-pad with-80
+                b0 $ bit-and bit-lo 255
+                b1 $ bit-and (ushr32 bit-lo 8) 255
+                b2 $ bit-and (ushr32 bit-lo 16) 255
+                b3 $ bit-and (ushr32 bit-lo 24) 255
+              concat padded-zeros $ [] b0 b1 b2 b3 0 0 0 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+        'md5-process-blocks $ %{} 'CodeEntry
+          :doc "|Fold 64-byte padded blocks through MD5 compression"
+          :code $ quote $ defn md5-process-blocks (bytes offset total st ks ss)
+            if (&>= offset total) st $ recur bytes (&+ offset 64) total (md5-compress-block bytes offset st ks ss) ks ss
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number app.wasi-model/Md5RoundState (List Number) (List Number) (-> app.wasi-model/Md5RoundState)
+        'md5-round-step $ %{} 'CodeEntry (:doc "|Single MD5 compression round i=0..63")
+          :code $ quote $ defn md5-round-step (words i st ks ss)
+            if (&>= i 64) st $ let
+                a $ :a st
+                b $ :b st
+                c $ :c st
+                d $ :d st
+                f $ cond
+                    &< i 16
+                    bit-or (bit-and b c)
+                      bit-and (bit-not b) d
+                  (&< i 32)
+                    bit-or (bit-and d b)
+                      bit-and (bit-not d) c
+                  (&< i 48)
+                    bit-xor b $ bit-xor c d
+                  true $ bit-xor c $ bit-or b (bit-not d)
+                g $ cond
+                    &< i 16
+                    , i
+                  (&< i 32)
+                    bit-and
+                      &+ (&* 5 i) 1
+                      , 15
+                  (&< i 48)
+                    bit-and
+                      &+ (&* 3 i) 5
+                      , 15
+                  true $ bit-and (&* 7 i) 15
+                k $ &list:nth ks i
+                s $ &list:nth ss i
+                w $ &list:nth words g
+                sum $ add32 (add32 a f) (add32 k w)
+                next-b $ add32 b $ rotl32 sum s
+              recur words (&+ i 1)
+                Md5RoundState :a d :b next-b :c b :d c
+                , ks ss
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number app.wasi-model/Md5RoundState (List Number) (List Number) (-> app.wasi-model/Md5RoundState)
+        'md5-s-list $ %{} 'CodeEntry (:doc "|64 MD5 left-rotation amounts")
+          :code $ quote $ defn md5-s-list ()
+            [] 7 12 17 22 7 12 17 22 7 12 17 22 7 12 17 22 5 9 14 20 5 9 14 20 5 9 14 20 5 9 14 20 4 11 16 23 4 11 16 23 4 11 16 23 4 11 16 23 6 10 15 21 6 10 15 21 6 10 15 21 6 10 15 21
+          :examples $ []
+          :schema $ quote $ Fn
+            -> $ List Number
+        'md5-word->le-hex $ %{} 'CodeEntry
+          :doc "|Format one signed 32-bit word as 8 little-endian lowercase hex chars"
+          :code $ quote $ defn md5-word->le-hex (w)
+            bytes->hex
+              [] (bit-and w 255)
+                bit-and (ushr32 w 8) 255
+                bit-and (ushr32 w 16) 255
+                bit-and (ushr32 w 24) 255
+              , 0 4 |
+          :examples $ []
+          :schema $ quote $ Fn Number (-> String)
+        'md5-words-from-block $ %{} 'CodeEntry
+          :doc "|Decode 16 little-endian signed 32-bit words from 64-byte block"
+          :code $ quote $ defn md5-words-from-block (bytes offset idx acc)
+            if (&>= idx 16) acc $ let
+                p $ &+ offset $ &* idx 4
+                b0 $ &list:nth bytes p
+                b1 $ &list:nth bytes $ &+ p 1
+                b2 $ &list:nth bytes $ &+ p 2
+                b3 $ &list:nth bytes $ &+ p 3
+                w $ bit-or
+                  bit-or b0 $ bit-shl b1 8
+                  bit-or (bit-shl b2 16) (bit-shl b3 24)
+              recur bytes offset (&+ idx 1) (append acc w)
+          :examples $ []
+          :schema $ quote $ Fn (List Number) Number Number (List Number)
+            -> $ List Number
+        'md5-zero-pad $ %{} 'CodeEntry (:doc "|Append zero bytes until byte count mod 64 == 56")
+          :code $ quote $ defn md5-zero-pad (acc)
+            if
+              &=
+                bit-and (&list:count acc) 63
+                , 56
+              , acc $ recur $ append acc 0
+          :examples $ []
+          :schema $ quote $ Fn (List Number)
+            -> $ List Number
+        'message-eq? $ %{} 'CodeEntry (:doc "|Structural equality on MessageRecord")
+          :code $ quote $ defn message-eq? (a b)
+            and
+              &= (:id a) (:id b)
+              &= (:text a) (:text b)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/MessageRecord app.wasi-model/MessageRecord (-> Bool)
+        'messages-map-eq? $ %{} 'CodeEntry (:doc "|Structural equality on Map String MessageRecord")
+          :code $ quote $ defn messages-map-eq? (a b)
+            if
+              not $ &= (&map:count a) (&map:count b)
+              , false $ &map:fold-kv a true $ fn (acc k ma)
+                if (not acc) false $ match (&map:get b k)
+                  (:none) false
+                  (:some mb) (message-eq? ma mb)
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/MessageRecord) (Map String app.wasi-model/MessageRecord) (-> Bool)
+        'mood-eq? $ %{} 'CodeEntry (:doc "|Structural equality on MoodRecord")
+          :code $ quote $ defn mood-eq? (a b)
+            and
+              &= (:id a) (:id b)
+              and
+                opt-str-eq? (:emotion-id a) (:emotion-id b)
+                and
+                  &= (:text a) (:text b)
+                  &= (:time a) (:time b)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/MoodRecord app.wasi-model/MoodRecord (-> Bool)
+        'mood-map-eq? $ %{} 'CodeEntry (:doc "|Structural equality on Map String MoodRecord")
+          :code $ quote $ defn mood-map-eq? (a b)
+            if
+              not $ &= (&map:count a) (&map:count b)
+              , false $ &map:fold-kv a true $ fn (acc k ma)
+                if (not acc) false $ match (&map:get b k)
+                  (:none) false
+                  (:some mb) (mood-eq? ma mb)
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/MoodRecord) (Map String app.wasi-model/MoodRecord) (-> Bool)
+        'opt-emotion-eq? $ %{} 'CodeEntry (:doc "|Equality on Option EmotionRecord")
+          :code $ quote $ defn opt-emotion-eq? (a b)
+            match a
+              (:none)
+                match b
+                  (:none) true
+                  (:some _) false
+              (:some ea)
+                match b
+                  (:none) false
+                  (:some eb) (emotion-eq? ea eb)
+          :examples $ []
+          :schema $ quote $ Fn (Option app.wasi-model/EmotionRecord) (Option app.wasi-model/EmotionRecord) (-> Bool)
+        'opt-str-eq? $ %{} 'CodeEntry (:doc "|Equality on Option String")
+          :code $ quote $ defn opt-str-eq? (a b)
+            match a
+              (:none)
+                match b
+                  (:none) true
+                  (:some _) false
+              (:some sa)
+                match b
+                  (:none) false
+                  (:some sb) (&= sa sb)
+          :examples $ []
+          :schema $ quote $ Fn (Option String) (Option String) (-> Bool)
+        'parse-credentials-pair $ %{} 'CodeEntry
+          :doc "|Decode [username password] pair from EdnDoc index"
+          :code $ quote $ defn parse-credentials-pair (doc idx)
+            match (cirru/as-vec doc idx)
+              (:err msg) (Result :err msg)
+              (:ok xs)
+                if
+                  &< (&list:count xs) 2
+                  Result :err "|Credentials list requires username and password"
+                  match
+                    cirru/as-string doc $ &list:nth xs 0
+                    (:err msg) (Result :err msg)
+                    (:ok u)
+                      match
+                        cirru/as-string doc $ &list:nth xs 1
+                        (:err msg) (Result :err msg)
+                        (:ok p)
+                          Result :ok $ CredentialsPair :username u :password p
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result app.wasi-model/CredentialsPair String
+        'parse-db-snapshot $ %{} 'CodeEntry
+          :doc "|Parse storage.cirru Cirru EDN text into closed PumilaDb (empty text -> fresh db)"
+          :code $ quote $ defn parse-db-snapshot (raw)
+            if
+              &= (trim raw) |
+              Result :ok $ empty-db
+              match (cirru/parse-cirru-edn-doc raw)
+                (:err msg) (Result :err msg)
+                (:ok doc)
+                  match
+                    cirru/map-get-tag doc (:root doc) |users
+                    (:none)
+                      Result :ok $ empty-db
+                    (:some users-idx)
+                      match (cirru/map-pairs doc users-idx)
+                        (:err msg) (Result :err msg)
+                        (:ok pairs)
+                          match
+                            parse-users-loop doc pairs 0 (&list:count pairs) ({})
+                            (:err msg) (Result :err msg)
+                            (:ok users)
+                              Result :ok $ PumilaDb :sessions ({}) :users users
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result app.wasi-model/PumilaDb String
+        'parse-emotion-draft $ %{} 'CodeEntry (:doc "|Decode EmotionDraft from ws-edn map payload")
+          :code $ quote $ defn parse-emotion-draft (doc idx)
+            let
+                id? $ match (cirru/map-get-tag doc idx |id)
+                  (:none) (Result :ok None)
+                  (:some i) (cirru/as-opt-string doc i)
+                text? $ match (cirru/map-get-tag doc idx |text)
+                  (:none) (Result :ok None)
+                  (:some i) (cirru/as-opt-string doc i)
+                color? $ match (cirru/map-get-tag doc idx |color)
+                  (:none) (Result :ok None)
+                  (:some i) (cirru/as-opt-string doc i)
+                score? $ match (cirru/map-get-tag doc idx |score)
+                  (:none) (Result :ok None)
+                  (:some i) (parse-score-opt doc i)
+              match id?
+                (:err msg) (Result :err msg)
+                (:ok eid)
+                  match text?
+                    (:err msg) (Result :err msg)
+                    (:ok txt)
+                      match color?
+                        (:err msg) (Result :err msg)
+                        (:ok col)
+                          match score?
+                            (:err msg) (Result :err msg)
+                            (:ok sc)
+                              Result :ok $ EmotionDraft :id eid :text txt :score sc :color col
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result app.wasi-model/EmotionDraft String
+        'parse-emotion-record $ %{} 'CodeEntry
+          :doc "|Decode persisted EmotionRecord from storage.cirru"
+          :code $ quote $ defn parse-emotion-record (doc fallback-id idx)
+            let
+                id $ match (cirru/map-get-tag doc idx |id)
+                  (:some i)
+                    .unwrap-or (cirru/as-opt-string doc i) (Some fallback-id)
+                  (:none) (Some fallback-id)
+                text $ match (cirru/map-get-tag doc idx |text)
+                  (:some i)
+                    .unwrap-or (cirru/as-opt-string doc i) (Some |)
+                  (:none) (Some |)
+                color $ match (cirru/map-get-tag doc idx |color)
+                  (:some i)
+                    .unwrap-or (cirru/as-opt-string doc i) (Some "|hsl(0,0%,90%,1)")
+                  (:none) (Some "|hsl(0,0%,90%,1)")
+                score? $ match (cirru/map-get-tag doc idx |score)
+                  (:some i) (parse-score-opt doc i)
+                  (:none)
+                    Result :ok $ Some 0
+              match score?
+                (:err msg) (Result :err msg)
+                (:ok sc?)
+                  Result :ok $ EmotionRecord :id (.unwrap-or id fallback-id) :text (.unwrap-or text |) :score (.unwrap-or sc? 0) :color $ .unwrap-or color "|hsl(0,0%,90%,1)"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc String Number
+            -> $ Result app.wasi-model/EmotionRecord String
+        'parse-emotions-map $ %{} 'CodeEntry
+          :doc "|Decode Map String EmotionRecord from storage.cirru"
+          :code $ quote $ defn parse-emotions-map (doc pairs idx total acc)
+            if (&>= idx total) (Result :ok acc)
+              let
+                  pair $ &list:nth pairs idx
+                match
+                  cirru/as-string doc $ :key pair
+                  (:err msg) (Result :err msg)
+                  (:ok eid)
+                    match
+                      parse-emotion-record doc eid $ :val pair
+                      (:err msg) (Result :err msg)
+                      (:ok rec)
+                        recur doc pairs (&+ idx 1) total $ assoc acc eid rec
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc (List app.wasi-cirru/EdnMapPair) Number Number (Map String app.wasi-model/EmotionRecord)
+            -> $ Result (Map String app.wasi-model/EmotionRecord) String
+        'parse-mood-record $ %{} 'CodeEntry (:doc "|Decode persisted MoodRecord from storage.cirru")
+          :code $ quote $ defn parse-mood-record (doc fallback-id idx)
+            let
+                id $ match (cirru/map-get-tag doc idx |id)
+                  (:some i)
+                    .unwrap-or (cirru/as-opt-string doc i) (Some fallback-id)
+                  (:none) (Some fallback-id)
+                eid? $ match (cirru/map-get-tag doc idx |emotion-id)
+                  (:some i) (cirru/as-opt-string doc i)
+                  (:none) (Result :ok None)
+                text $ match (cirru/map-get-tag doc idx |text)
+                  (:some i)
+                    .unwrap-or (cirru/as-opt-string doc i) (Some |)
+                  (:none) (Some |)
+                time $ match (cirru/map-get-tag doc idx |time)
+                  (:some i)
+                    match (cirru/as-number doc i)
+                      (:ok t) t
+                      (:err _) 0
+                  (:none) 0
+              match eid?
+                (:err msg) (Result :err msg)
+                (:ok eid)
+                  Result :ok $ MoodRecord :id (.unwrap-or id fallback-id) :emotion-id eid :text (.unwrap-or text |) :time time
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc String Number
+            -> $ Result app.wasi-model/MoodRecord String
+        'parse-moods-map $ %{} 'CodeEntry (:doc "|Decode Map String MoodRecord from storage.cirru")
+          :code $ quote $ defn parse-moods-map (doc pairs idx total acc)
+            if (&>= idx total) (Result :ok acc)
+              let
+                  pair $ &list:nth pairs idx
+                match
+                  cirru/as-string doc $ :key pair
+                  (:err msg) (Result :err msg)
+                  (:ok mid)
+                    match
+                      parse-mood-record doc mid $ :val pair
+                      (:err msg) (Result :err msg)
+                      (:ok rec)
+                        recur doc pairs (&+ idx 1) total $ assoc acc mid rec
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc (List app.wasi-cirru/EdnMapPair) Number Number (Map String app.wasi-model/MoodRecord)
+            -> $ Result (Map String app.wasi-model/MoodRecord) String
+        'parse-router-state $ %{} 'CodeEntry (:doc "|Decode RouterState from ws-edn map payload")
+          :code $ quote $ defn parse-router-state (doc idx)
+            let
+                rname $ match (cirru/map-get-tag doc idx |name)
+                  (:none) :home
+                  (:some ni)
+                    match (cirru/node-at doc ni)
+                      (:tag t) (route-str->tag t)
+                      _ :home
+                rdata? $ match (cirru/map-get-tag doc idx |data)
+                  (:none) (Result :ok None)
+                  (:some di)
+                    match (cirru/node-at doc di)
+                      (:nil) (Result :ok None)
+                      (:string s)
+                        Result :ok $ Some s
+                      _ $ Result :ok None
+                rtitle? $ match (cirru/map-get-tag doc idx |title)
+                  (:none) (Result :ok None)
+                  (:some ti) (cirru/as-opt-string doc ti)
+              match rdata?
+                (:err msg) (Result :err msg)
+                (:ok rd)
+                  match rtitle?
+                    (:err msg) (Result :err msg)
+                    (:ok rt)
+                      Result :ok $ RouterState :name rname :data rd :title rt
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result app.wasi-model/RouterState String
+        'parse-score-opt $ %{} 'CodeEntry
+          :doc "|Decode emotion score from Number, numeric String, or nil"
+          :code $ quote $ defn parse-score-opt (doc idx)
+            match (cirru/node-at doc idx)
+              (:nil) (Result :ok None)
+              (:number n)
+                Result :ok $ Some n
+              (:string s)
+                if (&= s |) (Result :ok None)
+                  match (parse-float s)
+                    (:ok n)
+                      Result :ok $ Some n
+                    (:err msg) (Result :err msg)
+              _ $ Result :err "|Emotion score must be Number or numeric String"
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc Number
+            -> $ Result (Option Number) String
+        'parse-user-record $ %{} 'CodeEntry (:doc "|Decode persisted UserRecord from storage.cirru")
+          :code $ quote $ defn parse-user-record (doc fallback-id idx)
+            let
+                uid $ match (cirru/map-get-tag doc idx |id)
+                  (:some i)
+                    .unwrap-or (cirru/as-opt-string doc i) (Some fallback-id)
+                  (:none) (Some fallback-id)
+                name? $ match (cirru/map-get-tag doc idx |name)
+                  (:some i) (cirru/as-string doc i)
+                  (:none) (Result :err "|User missing :name")
+                nick $ match (cirru/map-get-tag doc idx |nickname)
+                  (:some i)
+                    .unwrap-or (cirru/as-opt-string doc i) (Some |)
+                  (:none) None
+                avatar? $ match (cirru/map-get-tag doc idx |avatar)
+                  (:some i) (cirru/as-opt-string doc i)
+                  (:none) (Result :ok None)
+                pwd? $ match (cirru/map-get-tag doc idx |password)
+                  (:some i) (cirru/as-string doc i)
+                  (:none) (Result :err "|User missing :password")
+                emotions? $ match (cirru/map-get-tag doc idx |emotions)
+                  (:none)
+                    Result :ok $ {}
+                  (:some ei)
+                    match (cirru/map-pairs doc ei)
+                      (:err msg) (Result :err msg)
+                      (:ok pairs)
+                        parse-emotions-map doc pairs 0 (&list:count pairs) ({})
+                moods? $ match (cirru/map-get-tag doc idx |moods)
+                  (:none)
+                    Result :ok $ {}
+                  (:some mi)
+                    match (cirru/map-pairs doc mi)
+                      (:err msg) (Result :err msg)
+                      (:ok pairs)
+                        parse-moods-map doc pairs 0 (&list:count pairs) ({})
+              match name?
+                (:err msg) (Result :err msg)
+                (:ok uname)
+                  match pwd?
+                    (:err msg) (Result :err msg)
+                    (:ok pwd)
+                      match avatar?
+                        (:err msg) (Result :err msg)
+                        (:ok av)
+                          match emotions?
+                            (:err msg) (Result :err msg)
+                            (:ok ems)
+                              match moods?
+                                (:err msg) (Result :err msg)
+                                (:ok mds)
+                                  Result :ok $ UserRecord :id (.unwrap-or uid fallback-id) :name uname :nickname (.unwrap-or nick uname) :avatar av :password pwd :emotions ems :moods mds
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc String Number
+            -> $ Result app.wasi-model/UserRecord String
+        'parse-users-loop $ %{} 'CodeEntry
+          :doc "|Decode Map String UserRecord entries from storage.cirru"
+          :code $ quote $ defn parse-users-loop (doc pairs idx total acc)
+            if (&>= idx total) (Result :ok acc)
+              let
+                  pair $ &list:nth pairs idx
+                match
+                  cirru/as-string doc $ :key pair
+                  (:err msg) (Result :err msg)
+                  (:ok uid)
+                    match
+                      parse-user-record doc uid $ :val pair
+                      (:err msg) (Result :err msg)
+                      (:ok u)
+                        recur doc pairs (&+ idx 1) total $ assoc acc uid u
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-cirru/EdnDoc (List app.wasi-cirru/EdnMapPair) Number Number (Map String app.wasi-model/UserRecord)
+            -> $ Result (Map String app.wasi-model/UserRecord) String
+        'parse-wire-op $ %{} 'CodeEntry
+          :doc "|Parse ws-edn Cirru EDN string into closed WireOp"
+          :code $ quote $ defn parse-wire-op (wire-edn)
+            match (cirru/parse-cirru-edn-doc wire-edn)
+              (:err msg) (Result :err msg)
+              (:ok doc)
+                match
+                  cirru/as-tuple doc $ :root doc
+                  (:err msg) (Result :err msg)
+                  (:ok items)
+                    if
+                      &< (&list:count items) 2
+                      Result :err "|Wire operation tuple requires tag and payload"
+                      match
+                        cirru/as-tag doc $ &list:nth items 0
+                        (:err msg) (Result :err msg)
+                        (:ok tag)
+                          let
+                              payload-idx $ &list:nth items 1
+                            cond
+                                &= tag |user/log-in
+                                match (parse-credentials-pair doc payload-idx)
+                                  (:err msg) (Result :err msg)
+                                  (:ok creds)
+                                    Result :ok $ WireOp :user/log-in (:username creds) (:password creds)
+                              (&= tag |user/sign-up)
+                                match (parse-credentials-pair doc payload-idx)
+                                  (:err msg) (Result :err msg)
+                                  (:ok creds)
+                                    Result :ok $ WireOp :user/sign-up (:username creds) (:password creds)
+                              (&= tag |user/log-out)
+                                Result :ok $ WireOp :user/log-out
+                              (&= tag |router/change)
+                                match (parse-router-state doc payload-idx)
+                                  (:err msg) (Result :err msg)
+                                  (:ok r)
+                                    Result :ok $ WireOp :router/change r
+                              (&= tag |emotion/create-one)
+                                match (parse-emotion-draft doc payload-idx)
+                                  (:err msg) (Result :err msg)
+                                  (:ok draft)
+                                    Result :ok $ WireOp :emotion/create-one draft
+                              (&= tag |emotion/remove-one)
+                                match (cirru/as-string doc payload-idx)
+                                  (:err msg) (Result :err msg)
+                                  (:ok eid)
+                                    Result :ok $ WireOp :emotion/remove-one eid
+                              (&= tag |mood/create-one)
+                                let
+                                    eid? $ match (cirru/map-get-tag doc payload-idx |emotion-id)
+                                      (:none) (Result :ok None)
+                                      (:some i) (cirru/as-opt-string doc i)
+                                    txt? $ match (cirru/map-get-tag doc payload-idx |text)
+                                      (:none) (Result :ok |)
+                                      (:some i)
+                                        match (cirru/as-opt-string doc i)
+                                          (:err msg) (Result :err msg)
+                                          (:ok opt)
+                                            Result :ok $ .unwrap-or opt |
+                                  match eid?
+                                    (:err msg) (Result :err msg)
+                                    (:ok eid)
+                                      match txt?
+                                        (:err msg) (Result :err msg)
+                                        (:ok txt)
+                                          Result :ok $ WireOp :mood/create-one $ MoodDraft :emotion-id eid :text txt
+                              (&= tag |mood/remove-one)
+                                match (cirru/as-string doc payload-idx)
+                                  (:err msg) (Result :err msg)
+                                  (:ok mid)
+                                    Result :ok $ WireOp :mood/remove-one mid
+                              (&= tag |session/remove-message)
+                                match (cirru/node-at doc payload-idx)
+                                  (:string s)
+                                    Result :ok $ WireOp :session/remove-message s
+                                  (:map _)
+                                    match (cirru/map-get-tag doc payload-idx |id)
+                                      (:none) (Result :err "|session/remove-message missing :id")
+                                      (:some i)
+                                        match (cirru/as-string doc i)
+                                          (:err msg) (Result :err msg)
+                                          (:ok mid)
+                                            Result :ok $ WireOp :session/remove-message mid
+                                  _ $ Result :err "|Expected string or map with :id for :session/remove-message"
+                              true $ Result :err $ &str:concat "|Unknown Pumila wire operation: " tag
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result app.wasi-model/WireOp String
+        'project-client-view $ %{} 'CodeEntry
+          :doc "|Project closed ClientView for a session matching app.twig.container/twig-container"
+          :code $ quote $ defn project-client-view (db sess reel-length now-ms)
+            let
+                authed-opt $ match (:user-id sess)
+                  (:none) None
+                  (:some uid)
+                    match
+                      &map:get (:users db) uid
+                      (:none) None
+                      (:some user)
+                        let
+                            uview $ UserView :id (:id user) :name (:name user) :nickname (:nickname user) :avatar (:avatar user) :emotions $ :emotions user
+                            router $ :router sess
+                            rname $ :name router
+                            rdata $ cond
+                                &= rname :home
+                                RouterViewData :home-data (:emotions user)
+                                  top-8-moods $ :moods user
+                              (&= rname :history)
+                                RouterViewData :history-data (:emotions user) (:moods user)
+                              (&= rname :emotions)
+                                RouterViewData :emotions-data $ :emotions user
+                              (&= rname :edit-emotion)
+                                let
+                                    found $ match (:data router)
+                                      (:none) None
+                                      (:some eid)
+                                        &map:get (:emotions user) eid
+                                  RouterViewData :edit-emotion-data found
+                              (&= rname :profile)
+                                RouterViewData :profile-data $ project-members (:sessions db) (:users db)
+                              true $ RouterViewData :empty
+                            rview $ RouterView :name rname :title (:title router) :data rdata
+                          Some $ LoggedInView :user uview :router rview :count
+                            &map:count $ :sessions db
+                            , :color $ deterministic-hex-color now-ms reel-length
+              ClientView :logged-in? (.some? authed-opt) :session sess :reel-length reel-length :authed authed-opt
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/PumilaDb app.wasi-model/SessionRecord Number Number (-> app.wasi-model/ClientView)
+        'project-members $ %{} 'CodeEntry
+          :doc "|Project connected sessions map sid -> Option username matching twig-members"
+          :code $ quote $ defn project-members (sessions users)
+            &map:fold-kv sessions ({})
+              fn (acc sid sess)
+                let
+                    uname $ match (:user-id sess)
+                      (:none) None
+                      (:some uid)
+                        match (&map:get users uid)
+                          (:none) None
+                          (:some u)
+                            Some $ :name u
+                  assoc acc sid uname
+          :examples $ []
+          :schema $ quote $ Fn (Map Number app.wasi-model/SessionRecord) (Map String app.wasi-model/UserRecord)
+            -> $ Map Number $ Option String
+        'rotl32 $ %{} 'CodeEntry (:doc "|32-bit unsigned left rotation on signed i32")
+          :code $ quote $ defn rotl32 (x n)
+            bit-or (bit-shl x n)
+              ushr32 x $ &- 32 n
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+        'route-str->tag $ %{} 'CodeEntry
+          :doc "|Map known route tag names without runtime tag interning"
+          :code $ quote $ defn route-str->tag (s)
+            cond
+                &= s |home
+                , :home
+              (&= s |history) :history
+              (&= s |emotions) :emotions
+              (&= s |edit-emotion) :edit-emotion
+              (&= s |profile) :profile
+              true :unknown
+          :examples $ []
+          :schema $ quote $ Fn String (-> Tag)
+        'route-tag->str $ %{} 'CodeEntry (:doc "|Format known route Tag without reflection")
+          :code $ quote $ defn route-tag->str (t)
+            cond
+                &= t :home
+                , |home
+              (&= t :history) |history
+              (&= t :emotions) |emotions
+              (&= t :edit-emotion) |edit-emotion
+              (&= t :profile) |profile
+              true |unknown
+          :examples $ []
+          :schema $ quote $ Fn Tag (-> String)
+        'router-state-eq? $ %{} 'CodeEntry (:doc "|Structural equality on RouterState")
+          :code $ quote $ defn router-state-eq? (a b)
+            and
+              &= (:name a) (:name b)
+              and
+                opt-str-eq? (:data a) (:data b)
+                opt-str-eq? (:title a) (:title b)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/RouterState app.wasi-model/RouterState (-> Bool)
+        'router-view-data-eq? $ %{} 'CodeEntry (:doc "|Structural equality on RouterViewData")
+          :code $ quote $ defn router-view-data-eq? (a b)
+            match a
+              (:empty)
+                match b
+                  (:empty) true
+                  _ false
+              (:home-data ae am)
+                match b
+                  (:home-data be bm)
+                    and (emotion-map-eq? ae be) (mood-map-eq? am bm)
+                  _ false
+              (:history-data ae am)
+                match b
+                  (:history-data be bm)
+                    and (emotion-map-eq? ae be) (mood-map-eq? am bm)
+                  _ false
+              (:emotions-data ae)
+                match b
+                  (:emotions-data be) (emotion-map-eq? ae be)
+                  _ false
+              (:edit-emotion-data ae?)
+                match b
+                  (:edit-emotion-data be?) (opt-emotion-eq? ae? be?)
+                  _ false
+              (:profile-data ap)
+                match b
+                  (:profile-data bp)
+                    if
+                      not $ &= (&map:count ap) (&map:count bp)
+                      , false $ &map:fold-kv ap true $ fn (acc k av)
+                        if (not acc) false $ match (&map:get bp k)
+                          (:none) false
+                          (:some bv) (opt-str-eq? av bv)
+                  _ false
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/RouterViewData app.wasi-model/RouterViewData (-> Bool)
+        'router-view-eq? $ %{} 'CodeEntry (:doc "|Structural equality on RouterView")
+          :code $ quote $ defn router-view-eq? (a b)
+            and
+              &= (:name a) (:name b)
+              and
+                opt-str-eq? (:title a) (:title b)
+                router-view-data-eq? (:data a) (:data b)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/RouterView app.wasi-model/RouterView (-> Bool)
+        'session-eq? $ %{} 'CodeEntry (:doc "|Structural equality on SessionRecord")
+          :code $ quote $ defn session-eq? (a b)
+            and
+              &= (:id a) (:id b)
+              and
+                opt-str-eq? (:user-id a) (:user-id b)
+                and
+                  opt-str-eq? (:nickname a) (:nickname b)
+                  and
+                    router-state-eq? (:router a) (:router b)
+                    messages-map-eq? (:messages a) (:messages b)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/SessionRecord app.wasi-model/SessionRecord (-> Bool)
+        'string->utf8-bytes $ %{} 'CodeEntry (:doc "|Encode String into UTF-8 byte list 0..255")
+          :code $ quote $ defn string->utf8-bytes (s)
+            string->utf8-loop s 0 (&str:count s) ([])
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ List Number
+        'string->utf8-loop $ %{} 'CodeEntry (:doc "|UTF-8 codepoint loop matching RFC 3629")
+          :code $ quote $ defn string->utf8-loop (s idx total acc)
+            if (&>= idx total) acc $ let
+                ch $ &str:slice s idx $ &+ idx 1
+                cp $ get-char-code ch
+                next-acc $ cond
+                    &< cp 128
+                    append acc cp
+                  (&< cp 2048)
+                    append
+                      append acc $ bit-or 192 $ bit-shr cp 6
+                      bit-or 128 $ bit-and cp 63
+                  (&< cp 65536)
+                    append
+                      append
+                        append acc $ bit-or 224 $ bit-shr cp 12
+                        bit-or 128 $ bit-and (bit-shr cp 6) 63
+                      bit-or 128 $ bit-and cp 63
+                  true $ append
+                    append
+                      append
+                        append acc $ bit-or 240 $ bit-shr cp 18
+                        bit-or 128 $ bit-and (bit-shr cp 12) 63
+                      bit-or 128 $ bit-and (bit-shr cp 6) 63
+                    bit-or 128 $ bit-and cp 63
+              recur s (&+ idx 1) total next-acc
+          :examples $ []
+          :schema $ quote $ Fn String Number Number (List Number)
+            -> $ List Number
+        'top-8-moods $ %{} 'CodeEntry
+          :doc "|Select top 8 newest moods sorted descending by :time"
+          :code $ quote $ defn top-8-moods (moods)
+            let
+                top-list $ &map:fold-kv moods ([])
+                  fn (acc _id m)
+                    insert-top-mood acc m 0 ([]) false
+              foldl top-list ({})
+                fn (acc m)
+                  assoc acc (:id m) m
+          :examples $ []
+          :schema $ quote $ Fn (Map String app.wasi-model/MoodRecord)
+            -> $ Map String app.wasi-model/MoodRecord
+        'user-view-eq? $ %{} 'CodeEntry (:doc "|Structural equality on UserView")
+          :code $ quote $ defn user-view-eq? (a b)
+            and
+              &= (:id a) (:id b)
+              and
+                &= (:name a) (:name b)
+                and
+                  &= (:nickname a) (:nickname b)
+                  and
+                    opt-str-eq? (:avatar a) (:avatar b)
+                    emotion-map-eq? (:emotions a) (:emotions b)
+          :examples $ []
+          :schema $ quote $ Fn app.wasi-model/UserView app.wasi-model/UserView (-> Bool)
+        'ushr32 $ %{} 'CodeEntry
+          :doc "|32-bit unsigned logical right shift on signed i32"
+          :code $ quote $ defn ushr32 (x n)
+            if (&= n 0) x $ bit-and (bit-shr x n)
+              bit-shr 2147483647 $ &- n 1
+          :examples $ []
+          :schema $ quote $ Fn Number Number (-> Number)
+      :ns $ %{} 'NsEntry
+        :doc "|Closed-type domain model, pure-Calcit MD5, ws-edn codec, and recollect patch emitter for WASI"
+        :code $ quote $ ns app.wasi-model
+          :require $ app.wasi-cirru :as cirru
+    'app.wasi-server $ %{} 'FileEntry
+      :defs $ {}
+        '*client-caches $ %{} 'CodeEntry
+          :doc "|Per-session cached ClientView projections for incremental diffing"
+          :code $ quote $ defref *client-caches ({})
+          :examples $ []
+          :schema $ quote $ Ref (Map Number app.wasi-model/ClientView)
+        '*db $ %{} 'CodeEntry (:doc "|Root closed-type PumilaDb atom")
+          :code $ quote $ defref *db (model/empty-db)
+          :examples $ []
+          :schema $ quote $ Ref app.wasi-model/PumilaDb
+        '*reel-length $ %{} 'CodeEntry
+          :doc "|Monotonic operation counter replacing cumulo-reel records count"
+          :code $ quote $ defref *reel-length 0
+          :examples $ []
+          :schema $ quote $ Ref Number
+        'EngineError $ %{} 'CodeEntry
+          :doc "|Closed Component boundary error enum in intentional non-alphabetical order"
+          :code $ quote $ defenum EngineError (:invalid-wire String) (:invalid-snapshot String) (:unknown-op String)
+          :examples $ []
+          :schema $ quote EnumDef
+        'OutboundFrame $ %{} 'CodeEntry
+          :doc "|Outbound ws-edn patch frame addressed to a client session"
+          :code $ quote $ defstruct OutboundFrame (:sid UInt32) (:payload String)
+          :examples $ []
+          :schema $ quote StructDef
+        'StepResult $ %{} 'CodeEntry
+          :doc "|Batch step outcome in intentional non-alphabetical field order"
+          :code $ quote $ defstruct StepResult
+            :frames $ List app.wasi-server/OutboundFrame
+            :dirty Bool
+            :reel-length UInt32
+          :examples $ []
+          :schema $ quote StructDef
+        'export-snapshot $ %{} 'CodeEntry
+          :doc "|Serialize persisted user database to storage.cirru Cirru EDN"
+          :code $ quote $ defwasm-export export-snapshot () (model/fmt-db-snapshot @*db)
+          :examples $ []
+          :schema $ quote $ Fn (-> String) (:features :state)
+        'init-state $ %{} 'CodeEntry
+          :doc "|Initialize or restore server state from storage.cirru Cirru EDN"
+          :code $ quote $ defwasm-export init-state (snapshot-edn)
+            match (model/parse-db-snapshot snapshot-edn)
+              (:err msg)
+                Result :err $ EngineError :invalid-snapshot msg
+              (:ok next-db)
+                do (reset! *db next-db) (reset! *reel-length 0)
+                  reset! *client-caches $ {}
+                  Result :ok &unit
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result Unit app.wasi-server/EngineError
+            :features :state
+        'main! $ %{} 'CodeEntry
+          :doc "|Entry stub for native calcit check/test compatibility"
+          :code $ quote $ defn main! () &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit)
+        'on-connect $ %{} 'CodeEntry (:doc "|Handle a newly connected WebSocket session sid")
+          :code $ quote $ defwasm-export on-connect (sid now-ms)
+            let
+                sid-num $ &+ sid 0
+                now-num $ &+ now-ms 0
+                outcome $ model/apply-connect @*db sid-num
+              reset! *db $ :db outcome
+              let
+                  frames $ sync-all-sessions! now-num
+                Result :ok $ StepResult :frames frames :dirty false :reel-length $ to-u32 @*reel-length
+          :examples $ []
+          :schema $ quote $ Fn UInt32 UInt64
+            -> $ Result app.wasi-server/StepResult app.wasi-server/EngineError
+            :features :state
+        'on-disconnect $ %{} 'CodeEntry
+          :doc "|Handle WebSocket disconnect and notify interested sessions"
+          :code $ quote $ defwasm-export on-disconnect (sid now-ms)
+            let
+                sid-num $ &+ sid 0
+                now-num $ &+ now-ms 0
+                outcome $ model/apply-disconnect @*db sid-num
+              reset! *db $ :db outcome
+              swap! *client-caches dissoc sid-num
+              let
+                  frames $ sync-all-sessions! now-num
+                Result :ok $ StepResult :frames frames :dirty false :reel-length $ to-u32 @*reel-length
+          :examples $ []
+          :schema $ quote $ Fn UInt32 UInt64
+            -> $ Result app.wasi-server/StepResult app.wasi-server/EngineError
+            :features :state
+        'on-message $ %{} 'CodeEntry
+          :doc "|Decode and apply one ws-edn client message, returning outbound patch frames"
+          :code $ quote $ defwasm-export on-message (sid payload op-id now-ms)
+            let
+                sid-num $ &+ sid 0
+                now-num $ &+ now-ms 0
+              match (model/parse-wire-op payload)
+                (:err msg)
+                  if
+                    and
+                      &>= (&str:count msg) 8
+                      &= (&str:slice msg 0 8) "|Unknown "
+                    Result :err $ EngineError :unknown-op msg
+                    Result :err $ EngineError :invalid-wire msg
+                (:ok op)
+                  let
+                      outcome $ model/apply-wire-op @*db op sid-num op-id now-num
+                    reset! *db $ :db outcome
+                    swap! *reel-length &+ 1
+                    let
+                        frames $ sync-all-sessions! now-num
+                      Result :ok $ StepResult :frames frames :dirty (:dirty outcome) :reel-length $ to-u32 @*reel-length
+          :examples $ []
+          :schema $ quote $ Fn UInt32 String String UInt64
+            -> $ Result app.wasi-server/StepResult app.wasi-server/EngineError
+            :features :state
+          :tests $ [] $ %{} 'TestEntry (:name |multi-session-and-snapshot-restore)
+            :code $ quote $ let
+                _0 $ .unwrap $ init-state |
+                r0 $ .unwrap $ on-connect (app.wasi-server/to-u32 1) (app.wasi-server/to-u64 100)
+                _1 $ assert= 1 $ &list:count (:frames r0)
+                r1 $ .unwrap $ on-message (app.wasi-server/to-u32 1)
+                  format-cirru-edn $ :: :user/sign-up $ [] |alice |123456
+                  , |u1 (app.wasi-server/to-u64 101)
+                _2 $ assert= true $ :dirty r1
+                _3 $ assert= 1 $ &+ (:reel-length r1) 0
+                r2 $ .unwrap $ on-connect (app.wasi-server/to-u32 2) (app.wasi-server/to-u64 102)
+                r3 $ .unwrap $ on-message (app.wasi-server/to-u32 2)
+                  format-cirru-edn $ :: :user/log-in $ [] |alice |123456
+                  , |op2 (app.wasi-server/to-u64 103)
+                r4 $ .unwrap $ on-message (app.wasi-server/to-u32 1)
+                  format-cirru-edn $ :: :emotion/create-one $ {} (:text |Calm) (:score 8) (:color |#44aa88)
+                  , |e1 (app.wasi-server/to-u64 104)
+                r5 $ .unwrap $ on-message (app.wasi-server/to-u32 1)
+                  format-cirru-edn $ :: :mood/create-one $ {} (:emotion-id |e1) (:text |Sunny)
+                  , |m1 (app.wasi-server/to-u64 105)
+                frames5 $ :frames r5
+                p5-1 $ :payload $ &list:nth frames5 0
+                p5-2 $ :payload $ &list:nth frames5 1
+                snap $ export-snapshot
+                _4 $ assert= true $ .err? (init-state "|:: :bad (")
+                _5 $ assert= true $ .err?
+                  on-message (app.wasi-server/to-u32 1) "|:: :bogus/op nil" |bad $ app.wasi-server/to-u64 106
+                _6 $ .unwrap $ init-state snap
+                r6 $ .unwrap $ on-connect (app.wasi-server/to-u32 3) (app.wasi-server/to-u64 200)
+                r7 $ .unwrap $ on-message (app.wasi-server/to-u32 3)
+                  format-cirru-edn $ :: :user/log-in $ [] |alice |123456
+                  , |op3 (app.wasi-server/to-u64 201)
+                patch7 $ :payload $ &list:nth (:frames r7) 0
+                parsed7 $ parse-cirru-edn patch7
+                changes7 $ recollect.schema/decode-changes $ .unwrap (nth parsed7 1)
+                store7 $ .unwrap $ app.schema/apply-server-patch None changes7
+              assert= 2 $ &list:count frames5
+              assert= (Some true) (get store7 :logged-in?)
+              assert= (Result :ok |Calm)
+                get-in store7 $ [] :router :data :emotions |e1 :text
+              assert= (Result :ok |Sunny)
+                get-in store7 $ [] :router :data :moods |m1 :text
+        'reload! $ %{} 'CodeEntry (:doc "|Reload hook stub")
+          :code $ quote $ defn reload! () &unit
+          :examples $ []
+          :schema $ quote $ Fn (-> Unit)
+        'sync-all-sessions! $ %{} 'CodeEntry
+          :doc "|Compute incremental ClientView patches for all active sessions"
+          :code $ quote $ defn sync-all-sessions! (now-ms)
+            let
+                db @*db
+                rlen @*reel-length
+                caches @*client-caches
+              &map:fold-kv (:sessions db) ([])
+                fn (acc sid sess)
+                  let
+                      next-view $ model/project-client-view db sess rlen now-ms
+                      prev? $ &map:get caches sid
+                      patch? $ model/diff-client-view-patch prev? next-view
+                    match patch?
+                      (:none) acc
+                      (:some payload)
+                        do (swap! *client-caches assoc sid next-view)
+                          append acc $ OutboundFrame :sid (to-u32 sid) :payload payload
+          :examples $ []
+          :schema $ quote $ Fn Number
+            -> $ List app.wasi-server/OutboundFrame
+            :features :state
+        'to-u32 $ %{} 'CodeEntry
+          :doc "|Clamp runtime Number to UInt32 refinement for WIT boundary"
+          :code $ quote $ defn to-u32 (n)
+            match (number->uint32 n)
+              (:ok v) v
+              (:err _)
+                .unwrap $ number->uint32 0
+          :examples $ []
+          :schema $ quote $ Fn Number (-> UInt32)
+        'to-u64 $ %{} 'CodeEntry
+          :doc "|Clamp runtime Number to UInt64 refinement for WIT boundary"
+          :code $ quote $ defn to-u64 (n)
+            match (number->uint64 n)
+              (:ok v) v
+              (:err _)
+                .unwrap $ number->uint64 0
+          :examples $ []
+          :schema $ quote $ Fn Number (-> UInt64)
+      :ns $ %{} 'NsEntry
+        :doc "|WASI Component boundary server adapter for Pumila"
+        :code $ quote $ ns app.wasi-server
+          :require $ app.wasi-model :as model
