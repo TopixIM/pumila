@@ -7,7 +7,7 @@
 1. **`app.wasi-cirru`**（纯 Static Core Cirru EDN 解析与叶节点格式化）
    - 使用扁平索引竞技场（`AstNode`、`EdnNode`、`EdnDoc`）解析单行 `ws-edn` 与多行缩进 `storage.cirru` 快照，不受 WASM `format-cirru-edn` 单次字节/深度限制约束。
    - 生成与原生一致的普通 `{}` Cirru EDN `storage.cirru` 磁盘持久化格式。
-2. **生态复用的纯 Static Core 能力**（当前由本地候选特性分支提供，待对应模块发版后更新 `deps.cirru`）
+2. **生态复用的纯 Static Core 能力**（由已发布版本提供：`calcit 0.59.1`、`calcit.std 0.2.70`、`cumulo-reel.calcit 0.3.18`、`recollect 0.3.21`）
    - **`calcit.std.pure`**（`md5`、`hex-color-from-seed`）：提供纯 Static Core RFC 1321 MD5 与 53-bit 安全的确定性配色函数，兼容 Native / JS / WASM。
    - **`cumulo-reel.core`**（`TypedReelState`、`init-typed-reel`、`reel-reducer-pure`、`refresh-typed-reel`）：无 `println` 副作用与反射边界的纯闭合类型状态历史驱动。
    - **`recollect.edn-diff`**（`TwigKey`、`TwigEntry`、`TwigVal`、`TwigChange`、`diff-twig-val`、`format-patch-frame`）：纯闭合类型结构差异与 `:: :patch $ [] ...` 增量报文生成，兼容客户端 `recollect.schema/decode-changes` 与 `recollect.patch/patch-twig`。
@@ -55,4 +55,3 @@ calcit calcit.cirru js && vite --host 127.0.0.1 --port 4173
 ## 限制
 
 - `calcit-wasm` 的 `format-cirru-edn` 对容器输出设有限制深度（`32`）与单次字节上限（64 KiB），且名义结构体序列化为 `%{} 'StructName` 而非普通 `{}` 映射，因此 `app.wasi-cirru` 保留纯 Calcit 索引竞技场解析并按普通 `{}` Cirru EDN 格式序列化磁盘 `storage.cirru`，以兼容任意规模的持久化快照。
-- 上述生态边界修复（`calcit.std.pure`、`cumulo-reel.core/TypedReelState`、`recollect.edn-diff`）目前提交在各自仓库的本地特性分支，发版后需同步更新 `deps.cirru` 版本号。

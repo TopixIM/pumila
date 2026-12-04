@@ -3673,7 +3673,7 @@
           :doc "|Per-session cached TwigVal projections for incremental diffing"
           :code $ quote $ defref *client-caches ({})
           :examples $ []
-          :schema $ quote $ Ref (Map Number recollect.edn-diff/TwigVal)
+          :schema $ quote $ Ref (Map Number edn-diff/TwigVal)
         '*reel $ %{} 'CodeEntry
           :doc "|Closed typed Cumulo reel state driven by cumulo-reel.core/reel-reducer-pure"
           :code $ quote $ defref *reel
@@ -3698,6 +3698,13 @@
             :frames $ List app.wasi-server/OutboundFrame
             :dirty Bool
             :reel-length UInt32
+          :examples $ []
+          :schema $ quote StructDef
+        'SyncAcc $ %{} 'CodeEntry
+          :doc "|Pure accumulator holding updated session TwigVal caches and outbound patch frames"
+          :code $ quote $ defstruct SyncAcc
+            :caches $ Map Number edn-diff/TwigVal
+            :frames $ List OutboundFrame
           :examples $ []
           :schema $ quote StructDef
         'export-snapshot $ %{} 'CodeEntry
@@ -3847,8 +3854,8 @@
                 db $ :db r
                 rlen $ &list:count $ :records r
                 caches @*client-caches
-              &map:fold-kv (:sessions db) ([])
-                fn (acc sid sess)
+                init-acc $ SyncAcc :caches caches :frames $ []
+                next-state $ &map:fold-kv (:sessions db) init-acc $ fn (acc sid sess)
                   let
                       next-view $ model/project-client-twig db sess rlen now-ms
                       prev? $ &map:get caches sid
@@ -3856,8 +3863,13 @@
                     match patch?
                       (:none) acc
                       (:some payload)
-                        do (swap! *client-caches assoc sid next-view)
-                          append acc $ OutboundFrame :sid (to-u32 sid) :payload payload
+                        let
+                            next-caches $ assoc (:caches acc) sid next-view
+                            next-frames $ append (:frames acc)
+                              OutboundFrame :sid (to-u32 sid) :payload payload
+                          SyncAcc :caches next-caches :frames next-frames
+              reset! *client-caches $ :caches next-state
+              :frames next-state
           :examples $ []
           :schema $ quote $ Fn Number
             -> $ List OutboundFrame
@@ -3883,4 +3895,4 @@
       :ns $ %{} 'NsEntry
         :doc "|WASI Component boundary server adapter for Pumila backed by cumulo-reel.core and recollect.edn-diff"
         :code $ quote $ ns app.wasi-server
-          :require (app.wasi-model :as model) (cumulo-reel.core :as reel)
+          :require (app.wasi-model :as model) (cumulo-reel.core :as reel) (recollect.edn-diff :as edn-diff)
