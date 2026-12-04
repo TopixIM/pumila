@@ -22,3 +22,4 @@ pumila.cirru
 .yarn/*.gz
 .pnp.cjs
 .pnp.loader.mjs
+wasi-host/target/
