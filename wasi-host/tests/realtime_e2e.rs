@@ -174,8 +174,9 @@ async fn live_websocket_health_multi_client_broadcast_and_storage_recovery() {
         .expect("send sign-up");
     let patch_signup = recv_text(&mut read_a).await;
     assert!(
-        patch_signup.contains(":logged-in? true"),
-        "expected logged-in replace: {patch_signup}"
+        patch_signup.contains(":logged-in? true")
+            || patch_signup.contains("(:: :update :logged-in? (:: :replace true))"),
+        "expected logged-in patch: {patch_signup}"
     );
     assert!(
         patch_signup.contains("|alice"),
@@ -213,9 +214,10 @@ async fn live_websocket_health_multi_client_broadcast_and_storage_recovery() {
         ))
         .await
         .expect("send login from B");
-    let patch_login_b = recv_until(&mut read_b, ":logged-in? true").await;
+    let patch_login_b = recv_until(&mut read_b, ":update :logged-in? (:: :replace true)").await;
     assert!(
-        patch_login_b.contains(":logged-in? true"),
+        patch_login_b.contains(":logged-in? true")
+            || patch_login_b.contains("(:: :update :logged-in? (:: :replace true))"),
         "B should log in: {patch_login_b}"
     );
     assert!(
@@ -237,12 +239,12 @@ async fn live_websocket_health_multi_client_broadcast_and_storage_recovery() {
     let broadcast_a = recv_until(&mut read_a, "|Evening walk").await;
     let broadcast_b = recv_until(&mut read_b, "|Evening walk").await;
     assert!(
-        broadcast_a.contains(":map-splice"),
-        "A expected incremental map-splice: {broadcast_a}"
+        broadcast_a.contains(":map-splice") || broadcast_a.contains(":assoc"),
+        "A expected incremental map patch: {broadcast_a}"
     );
     assert!(
-        broadcast_b.contains(":map-splice"),
-        "B expected incremental map-splice: {broadcast_b}"
+        broadcast_b.contains(":map-splice") || broadcast_b.contains(":assoc"),
+        "B expected incremental map patch: {broadcast_b}"
     );
     assert!(
         broadcast_b.contains("|Evening walk"),
@@ -280,7 +282,8 @@ async fn live_websocket_health_multi_client_broadcast_and_storage_recovery() {
         .expect("login client C");
     let recovered_patch = recv_text(&mut read_c).await;
     assert!(
-        recovered_patch.contains(":logged-in? true"),
+        recovered_patch.contains(":logged-in? true")
+            || recovered_patch.contains("(:: :update :logged-in? (:: :replace true))"),
         "C failed login after restart: {recovered_patch}"
     );
     assert!(

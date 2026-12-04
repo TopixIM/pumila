@@ -5,15 +5,19 @@
 ## 架构分层
 
 1. **`app.wasi-cirru`**（纯 Static Core Cirru EDN 解析与叶节点格式化）
-   - 使用扁平索引竞技场（`AstNode`、`EdnNode`、`EdnDoc`）解析单行 `ws-edn` 与多行缩进 `storage.cirru` 快照。
-   - 通过 `format-cirru-edn <scalar> true` 生成与原生完全一致的原子字面量并拼装标准 `{}` / `[]` / `#{}` / `::` 报文。
-2. **`app.wasi-model`**（闭合名义类型领域模型、纯 Calcit MD5 与差异补丁生成器）
-   - 领域记录全部闭合为 `defstruct` / `defenum`（`EmotionRecord`、`MoodRecord`、`RouterState`、`UserRecord`、`SessionRecord`、`PumilaDb`、`WireOp`、`ClientView`）。
-   - 使用 `.to-utf8-bytes` / UTF-8 字节编码实现纯 Calcit RFC 1321 MD5（`md5-hex`），密码摘要与 `calcit.std.hash/md5` 完全兼容。
-   - `project-client-view` 复用 `twig-container` 视图结构（含 `:home` 最近 8 条心情、`:history`、`:emotions`、`:edit-emotion`、`:profile` 成员列表），`diff-client-view-patch` 生成可直接被浏览器端 `app.schema/apply-server-patch`（`recollect.patch/patch-twig`）消费的 `:: :patch $ [] ...`（含 `:replace`、`:assoc`、`:update` 与 `:map-splice` 增量更新）。
-3. **`app.wasi-server`**（WIT Component 导出边界）
-   - 导出 `init-state`、`on-connect`、`on-message`、`on-disconnect`、`export-snapshot`（均以显式非字母序结构体/枚举 `OutboundFrame`、`StepResult`、`EngineError` 跨边界传输）。
-4. **`wasi-host/`**（Wasmtime 宿主）
+   - 使用扁平索引竞技场（`AstNode`、`EdnNode`、`EdnDoc`）解析单行 `ws-edn` 与多行缩进 `storage.cirru` 快照，不受 WASM `format-cirru-edn` 单次字节/深度限制约束。
+   - 生成与原生一致的普通 `{}` Cirru EDN `storage.cirru` 磁盘持久化格式。
+2. **生态复用的纯 Static Core 能力**（当前由本地候选特性分支提供，待对应模块发版后更新 `deps.cirru`）
+   - **`calcit.std.pure`**（`md5`、`hex-color-from-seed`）：提供纯 Static Core RFC 1321 MD5 与 53-bit 安全的确定性配色函数，兼容 Native / JS / WASM。
+   - **`cumulo-reel.core`**（`TypedReelState`、`init-typed-reel`、`reel-reducer-pure`、`refresh-typed-reel`）：无 `println` 副作用与反射边界的纯闭合类型状态历史驱动。
+   - **`recollect.edn-diff`**（`TwigKey`、`TwigEntry`、`TwigVal`、`TwigChange`、`diff-twig-val`、`format-patch-frame`）：纯闭合类型结构差异与 `:: :patch $ [] ...` 增量报文生成，兼容客户端 `recollect.schema/decode-changes` 与 `recollect.patch/patch-twig`。
+3. **`app.wasi-model`**（闭合领域模型与 `TwigVal` 投影）
+   - 领域记录闭合为 `defstruct` / `defenum`（`EmotionRecord`、`MoodRecord`、`RouterState`、`UserRecord`、`SessionRecord`、`PumilaDb`、`WireOp`）。
+   - 直接调用 `calcit.std.pure/md5` 与 `calcit.std.pure/hex-color-from-seed`，并将会话视图投影为 `recollect.edn-diff/TwigVal`（含 `:home` 最近 8 条心情、`:history`、`:emotions`、`:edit-emotion`、`:profile` 成员列表），通过 `recollect.edn-diff/diff-twig-val` 与 `format-patch-frame` 输出线上差异补丁。
+4. **`app.wasi-server`**（WIT Component 导出边界）
+   - 状态存储在 `cumulo-reel.core/TypedReelState`，通过 `reel-reducer-pure` 驱动操作并支持 `:reel/reset` / `:reel/merge` 与全部 `WireOp`。
+   - 导出 `init-state`、`on-connect`、`on-message`、`on-disconnect`、`export-snapshot`（以显式非字母序结构体/枚举 `OutboundFrame`、`StepResult`、`EngineError` 跨边界传输）。
+5. **`wasi-host/`**（Wasmtime 宿主）
    - 基于 `wasmtime = "=48.0.7"` 与 `StoreLimitsBuilder`（线性内存上限 8 MiB）实例化组件，单线程串行驱动组件状态机。
    - 在同一监听端口提供 `GET /health`（返回 `200 OK` / `ok`）与 `/`、`/ws` WebSocket 升级，按 `dirty` 标志原子写入 `storage.cirru`。
 
@@ -40,13 +44,15 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 
-# 4. 本地启动宿主（默认监听 127.0.0.1:11011）
-PORT=11011 PUMILA_COMPONENT=../.calcit/wasi-out/pumila-realtime.component.wasm PUMILA_STORAGE=../storage.cirru cargo run
+# 4. 本地前后端联调启动示例
+# 终端 A（WASI 后端，默认监听 127.0.0.1:11011）
+cd wasi-host && PORT=11011 PUMILA_COMPONENT=../.calcit/wasi-out/pumila-realtime.component.wasm PUMILA_STORAGE=../storage.cirru cargo run
+# 终端 B（Calcit JS 前端开发模式；浏览器访问需带 `?mode=dev` 以连接 `ws://127.0.0.1:11011`）
+calcit calcit.cirru js && vite --host 127.0.0.1 --port 4173
+# 然后打开 http://127.0.0.1:4173/?mode=dev
 ```
 
 ## 限制
 
-- `calcit.std.hash/md5` 与 `calcit.std.rand/rand-hex-color!` 依赖原生动态库 `&call-dylib-edn`，无法直接在 WASM Component 中加载，本试点在 `app.wasi-model` 中改用纯 Calcit MD5 与确定性配色实现。
-- `cumulo-reel.core/reel-reducer` 内部调用了 `println`（`io/log_line`），在无 WASI CLI I/O 导入的纯内存 Component 边界下不可用，因此服务端历史记录简化为单调 `:reel-length` 计数器。
-- 既有的 `recollect.diff/diff-twig` 基于开放 `Map Tag Dynamic` 结构运行，本试点通过闭合 `ClientView` 投影与专门的 `diff-client-view-patch` 生成与客户端 `recollect.patch/patch-twig` 兼容的增量指令。
-- `calcit-wasm` 的 `format-cirru-edn` 对容器输出设有限制深度（`32`）与单次字节上限（64 KiB），且名义结构体序列化为 `%{} 'StructName` 而非普通 `{}` 映射，因此 `app.wasi-cirru` 与 `app.wasi-model` 使用纯 Calcit 索引竞技场解析并按普通 `{}` Cirru EDN 格式输出以保持线上 `ws-edn` 与磁盘 `storage.cirru` 兼容。
+- `calcit-wasm` 的 `format-cirru-edn` 对容器输出设有限制深度（`32`）与单次字节上限（64 KiB），且名义结构体序列化为 `%{} 'StructName` 而非普通 `{}` 映射，因此 `app.wasi-cirru` 保留纯 Calcit 索引竞技场解析并按普通 `{}` Cirru EDN 格式序列化磁盘 `storage.cirru`，以兼容任意规模的持久化快照。
+- 上述生态边界修复（`calcit.std.pure`、`cumulo-reel.core/TypedReelState`、`recollect.edn-diff`）目前提交在各自仓库的本地特性分支，发版后需同步更新 `deps.cirru` 版本号。
