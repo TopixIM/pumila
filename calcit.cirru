@@ -636,17 +636,21 @@
                         mood $ :value entry
                       keyed-component (:key entry)
                         comp-record
-                          >> states $ decode-map-as (app.schema/read-field mood :id) String
+                          >>
+                            decode-map-as states $ Map Dynamic Dynamic
+                            decode-map-as (app.schema/read-field mood :id) String
                           , mood emotions
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States
+          :schema $ quote $ Fn T
             Map String $ Map Tag Dynamic
             Map String $ Map Tag Dynamic
             -> respo.schema/Component
+            :generics T
             :features :io :state
         'comp-record $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defcomp comp-record (states mood emotions)
             let
+                states $ decode-map-as states $ Map Dynamic Dynamic
                 remove-plugin $ use-confirm (>> states :remove)
                   {} $ :text "|Sure to delete?"
               div
@@ -684,9 +688,10 @@
                   :inner-text $ app.schema/read-field mood :text
                   :style $ merge ui/flex $ {} (:word-break :break-all)
           :examples $ []
-          :schema $ quote $ Fn respo.schema/States (Map Tag Dynamic)
+          :schema $ quote $ Fn T (Map Tag Dynamic)
             Map String $ Map Tag Dynamic
             -> respo.schema/Component
+            :generics T
             :features :io :js-ffi :state
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.comp.history
