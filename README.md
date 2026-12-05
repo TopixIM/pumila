@@ -10,7 +10,7 @@ https://github.com/Cumulo/calcium-workflow
 
 ### 构建与部署
 
-正式 Calcit CLI / `@calcit/procs` 0.60.0、Caps 0.1.2、Node.js 24、Yarn 4.18.0（WASI 宿主扩展构建另需 Rust `1.100.0`）。升级时按 `deps.cirru` 的正式标签重新解析全图、构建前端，并通过 `yarn build-wasi` / `yarn run-wasi-server` 或 `calcit --entry server` 启动服务。
+正式 Calcit CLI / `@calcit/procs` 0.60.1、Caps 0.1.2、Node.js 24、Yarn 4.18.0（WASI 宿主扩展构建另需 Rust `1.100.0`）。升级时按 `deps.cirru` 的正式标签重新解析全图、构建前端，并通过 `yarn build-wasi` / `yarn run-wasi-server` 或 `calcit --entry server` 启动服务。
 
 无 Rust WASI 实时服务端说明见 [docs/wasi-pilot.md](docs/wasi-pilot.md)。
 
