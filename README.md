@@ -10,7 +10,9 @@ https://github.com/Cumulo/calcium-workflow
 
 ### 构建与部署
 
-正式 Calcit CLI / `@calcit/procs` 0.58.2、Caps 0.1.2、Node.js 24、Yarn 4.18.0。升级时按 `deps.cirru` 的正式标签重新解析全图、构建前端，并为服务进程安装同版 CLI 与原生依赖。
+正式 Calcit CLI / `@calcit/procs` 0.60.0、Caps 0.1.2、Node.js 24、Yarn 4.18.0（WASI 宿主扩展构建另需 Rust `1.100.0`）。升级时按 `deps.cirru` 的正式标签重新解析全图、构建前端，并通过 `yarn build-wasi` / `yarn run-wasi-server` 或 `calcit --entry server` 启动服务。
+
+无 Rust WASI 实时服务端说明见 [docs/wasi-pilot.md](docs/wasi-pilot.md)。
 
 浏览器事件使用 `LocalOp | RemoteOp`，服务端将收包解码为 `RemoteOp | ConnectionOp`。线上仍使用原匿名 WebSocket tag 和字段形状，登录/注册仍发送双元素列表，编辑路由保留旧 `Option` 载荷。原存储路径、字段名及数字字符串 score 的读取行为保留。真实异构的存档与状态树仍在各自边界处理，必需字段和可缺失字段分别读写。Alerts 0.14.17 的旧匿名 `:states` 通过视图入口适配，其快照引用的 Reel 0.11.16 在依赖图中显式声明。HUD 继续在页面显示错误。
 
