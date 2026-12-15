@@ -46,7 +46,7 @@ jobs:
     - name: Install and validate dependencies
       run: |
         set -euo pipefail
-        caps --ci
+        caps --strict --ci
         yarn install --immutable
         caps verify --toolchain
 

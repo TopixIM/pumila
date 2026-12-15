@@ -69,7 +69,9 @@
               (app.schema/LocalOp action)
                 match action
                   (:states cursor state)
-                    reset! *states $ update-states @*states cursor state
+                    do
+                      reset! *states $ update-states @*states cursor state
+                      render-app!
                   (:effect/connect) (connect!)
               (app.schema/RemoteOp action)
                 ws-send! $ schema/remote-op-to-wire action
@@ -86,8 +88,6 @@
             if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             connect!
-            add-watch! *store :changes $ fn (store prev) (render-app!)
-            add-watch! *states :changes $ fn (states prev) (render-app!)
             on-page-touch $ fn ()
               if (.none? @*store) (connect!)
               , &unit
@@ -106,11 +106,12 @@
           :code $ quote $ defn on-server-data (changes)
             when config/dev? $ js/console.log |Changes changes
             reset! *store $ app.schema/apply-server-patch @*store changes
+            render-app!
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (List recollect.edn-diff/TwigChange) (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn (List recollect.edn-diff/TwigChange) (-> Unit) (:features :io :js-ffi :state)
         'on-ws-close $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn on-ws-close (event) (reset! *store None) (js/console.error "|Lost connection!") &unit
+          :code $ quote $ defn on-ws-close (event) (reset! *store None) (render-app!) (js/console.error "|Lost connection!") &unit
           :examples $ []
           :schema $ quote $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
         'on-ws-data $ %{} 'CodeEntry (:doc |)
@@ -134,10 +135,7 @@
                   .some? $ nil->option client-errors
                   .some? $ nil->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do (show-hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                  add-watch! *store :changes $ fn (store prev) (render-app!)
-                  add-watch! *states :changes $ fn (states prev) (render-app!)
-                  println "|Code updated."
+                do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -1046,6 +1044,19 @@
             :mood/remove-one String
           :examples $ []
           :schema $ quote EnumDef
+        'RemoteWireOp $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum RemoteWireOp
+            :session/remove-message $ Map Tag String
+            :user/log-in $ List String
+            :user/sign-up $ List String
+            :user/log-out Nil
+            :router/change $ Map Tag app.schema/DataValue
+            :emotion/create-one $ Map Tag app.schema/DataValue
+            :emotion/remove-one String
+            :mood/create-one $ Map Tag app.schema/DataValue
+            :mood/remove-one String
+          :examples $ []
+          :schema $ quote EnumDef
         'ScoreInput $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion ScoreInput Number String
           :examples $ []
@@ -1393,19 +1404,19 @@
           :code $ quote $ defn remote-op-to-wire (op)
             match op
               (:session/remove-message id)
-                :: :session/remove-message $ {} $ :id id
+                RemoteWireOp :session/remove-message $ {} $ :id id
               (:user/log-in credentials)
-                :: :user/log-in $ [] (:username credentials) (:password credentials)
+                RemoteWireOp :user/log-in $ [] (:username credentials) (:password credentials)
               (:user/sign-up credentials)
-                :: :user/sign-up $ [] (:username credentials) (:password credentials)
-              (:user/log-out) (:: :user/log-out nil)
-              (:router/change value) (:: :router/change value)
-              (:emotion/create-one value) (:: :emotion/create-one value)
-              (:emotion/remove-one value) (:: :emotion/remove-one value)
-              (:mood/create-one value) (:: :mood/create-one value)
-              (:mood/remove-one value) (:: :mood/remove-one value)
+                RemoteWireOp :user/sign-up $ [] (:username credentials) (:password credentials)
+              (:user/log-out) (RemoteWireOp :user/log-out nil)
+              (:router/change value) (RemoteWireOp :router/change value)
+              (:emotion/create-one value) (RemoteWireOp :emotion/create-one value)
+              (:emotion/remove-one value) (RemoteWireOp :emotion/remove-one value)
+              (:mood/create-one value) (RemoteWireOp :mood/create-one value)
+              (:mood/remove-one value) (RemoteWireOp :mood/remove-one value)
           :examples $ []
-          :schema $ quote $ Fn RemoteOp (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn RemoteOp (-> RemoteWireOp)
         'router $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def router
             {} (:name None) (:title None)
