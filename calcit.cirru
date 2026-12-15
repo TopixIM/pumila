@@ -10,7 +10,7 @@
     :server $ {} (:description |) (:init-fn 'app.server/main!) (:mode :native) (:reload-fn 'app.server/reload!) (:target :native)
       :feature-policy $ {}
       :modules $ [] |recollect/ |memof/ |cumulo-util.calcit/ |cumulo-reel.calcit/ |calcit.std/ |calcit-wss/ |respo.calcit/
-      :type-slots $ {}
+      :type-slots $ {} $ :dispatch-op 'app.schema/UiOp
     :wasi-host $ {} (:description |) (:init-fn 'app.wasi-host/main!) (:mode :native) (:reload-fn 'app.wasi-host/reload!) (:target :native)
       :feature-policy $ {}
       :modules $ [] |calcit-wss/ |calcit.std/
