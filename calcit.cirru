@@ -484,8 +484,9 @@
                     (Map m) (app.schema/as-style m)
                     _ schema/emotion
                 editing? $ .some? $ app.schema/lookup-field form :id
-                delete-plugin $ use-confirm (>> states :delete)
+                delete-plugin $ use-confirm-with (>> states :delete)
                   {} $ :text "|Sure to delete?"
+                  fn (c s) (app.schema/LocalOp :states c s)
               div
                 {} $ :style $ {} (:padding "|8px 16px")
                 div ({}) (comp-title "|Emotion details")
@@ -585,8 +586,8 @@
             respo.core :refer $ defcomp <> >> keyed-> keyed-element span div button input
             app.config :as config
             app.schema :as schema
-            respo-alerts.core :refer $ use-confirm
             app.comp.kit :refer $ comp-field comp-title
+            respo-alerts.core :refer $ use-confirm-with
     'app.comp.emotions $ %{} 'FileEntry
       :defs $ {}
         'comp-emotion $ %{} 'CodeEntry (:doc |)
@@ -598,7 +599,7 @@
                 style $ merge ui/center $ {} (:background-color bg) (:display :inline-flex) (:padding "|0 16px") (:line-height |24px) (:height |24px) (:margin "|0 8px 8px 0") (:border-radius |8px) (:color :white)
                 child $ match (app.schema/lookup-field emotion :text)
                   (:none)
-                    span $ {} (:inner-text nil) (:style nil)
+                    span $ {}
                   (:some value)
                     <> $ decode-map-as value 'String
               match on-click!
@@ -707,8 +708,9 @@
           :code $ quote $ defcomp comp-record (states mood emotions)
             let
                 states $ decode-map-as states $ Map app.schema/DataValue app.schema/DataValue
-                remove-plugin $ use-confirm (>> states :remove)
+                remove-plugin $ use-confirm-with (>> states :remove)
                   {} $ :text "|Sure to delete?"
+                  fn (c s) (app.schema/LocalOp :states c s)
                 call-dayjs $ js-cast dayjs $ Fn Number (-> app.comp.history/DayjsHost) (:features :js-ffi)
               div
                 {} (:class-name |)
@@ -767,7 +769,7 @@
             |dayjs :default dayjs
             app.comp.kit :refer $ comp-hint
             feather.core :refer $ comp-icon comp-i
-            respo-alerts.core :refer $ use-confirm
+            respo-alerts.core :refer $ use-confirm-with
     'app.comp.kit $ %{} 'FileEntry
       :defs $ {}
         'comp-field $ %{} 'CodeEntry (:doc |)
@@ -959,7 +961,7 @@
                             :margin "|0 4px"
                           match username
                             (Option _)
-                              span $ {} (:inner-text nil) (:style nil)
+                              span $ {}
                             _ $ <> $ decode-map-as username 'String
               space-y 48
               div ({})
@@ -1049,7 +1051,7 @@
             :session/remove-message $ Map Tag String
             :user/log-in $ List String
             :user/sign-up $ List String
-            :user/log-out Nil
+            :user/log-out Unit
             :router/change $ Map Tag app.schema/DataValue
             :emotion/create-one $ Map Tag app.schema/DataValue
             :emotion/remove-one String
@@ -1409,7 +1411,7 @@
                 RemoteWireOp :user/log-in $ [] (:username credentials) (:password credentials)
               (:user/sign-up credentials)
                 RemoteWireOp :user/sign-up $ [] (:username credentials) (:password credentials)
-              (:user/log-out) (RemoteWireOp :user/log-out nil)
+              (:user/log-out) (RemoteWireOp :user/log-out &unit)
               (:router/change value) (RemoteWireOp :router/change value)
               (:emotion/create-one value) (RemoteWireOp :emotion/create-one value)
               (:emotion/remove-one value) (RemoteWireOp :emotion/remove-one value)
