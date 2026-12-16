@@ -132,8 +132,8 @@
                 show-hud! $ js-cast hud! $ Fn String (JsNullish String) (-> Unit) (:features :js-ffi)
               if
                 or
-                  .some? $ nil->option client-errors
-                  .some? $ nil->option server-errors
+                  .some? $ js-nullish->option client-errors
+                  .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
                 do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
@@ -1147,6 +1147,11 @@
           :schema $ quote $ Fn Input
             -> $ Map Tag DataValue
             :generics Input
+        'assoc-path $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn assoc-path (m path value)
+            update-path m path $ fn (_) value
+          :examples $ []
+          :schema $ quote $ Fn DataValue (List DataValue) DataValue (-> DataValue)
         'data-value->twig-key $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn data-value->twig-key (k)
             match k
@@ -1598,7 +1603,7 @@
           :code $ quote $ defn get-backup-path! ()
             let
                 now $ calcit.std.date/extract-time $ get-time!
-              join-path calcit-dirname |backups
+              join-path $ [] calcit-dirname |backups
                 str $ .unwrap $ get now :month
                 str
                   .unwrap $ get now :day
@@ -1770,17 +1775,24 @@
                       :router $ match route-name
                         :home $ assoc (app.schema/as-style router) :data $ {}
                           :emotions $ app.schema/read-field user :emotions
-                          :moods $ ->
-                            app.schema/as-map $ app.schema/read-field user :moods
-                            .to-list
-                            .sort-by $ fn (pair)
-                              negate $ decode-map-as
-                                app.schema/read-field
-                                  .unwrap $ last pair
-                                  , :time
-                                , 'Number
-                            take 8
-                            .pairs-map
+                          :moods $ assert-type
+                            ->
+                              app.schema/as-map $ app.schema/read-field user :moods
+                              .to-list
+                              .sort-by $ fn (pair)
+                                negate $ decode-map-as
+                                  app.schema/read-field
+                                    .unwrap $ last pair
+                                    , :time
+                                  , 'Number
+                              take 8
+                              foldl
+                                app.schema/as-map $ {}
+                                fn (acc pair)
+                                  .assoc acc
+                                    .unwrap $ first pair
+                                    .unwrap $ last pair
+                            , app.schema/DataValue
                         :history $ assoc (app.schema/as-style router) :data $ {}
                           :emotions $ app.schema/read-field user :emotions
                           :moods $ app.schema/read-field user :moods
@@ -1905,14 +1917,14 @@
                     {} (:text |mood) (:extra |mood-kept)
                   created $ updater db emotion-op 1 |e 100
                   logged $ updater db mood-op 1 |m 200
-                assert= (Result :ok 3)
-                  get-in created $ [] :users |u :emotions |e :score
-                assert= (Result :ok |entry-kept)
-                  get-in created $ [] :users |u :emotions |e :extra
+                assert= (Some 3)
+                  app.schema/lookup-path created $ [] :users |u :emotions |e :score
+                assert= (Some |entry-kept)
+                  app.schema/lookup-path created $ [] :users |u :emotions |e :extra
                 assert= (Some |root-kept) (get created :extra)
                 assert=
-                  Result :ok $ merge app.schema/mood $ {} (:id |m) (:time 200) (:text |mood) (:extra |mood-kept)
-                  get-in logged $ [] :users |u :moods |m
+                  Some $ merge app.schema/mood $ {} (:id |m) (:time 200) (:text |mood) (:extra |mood-kept)
+                  app.schema/lookup-path logged $ [] :users |u :moods |m
             %{} 'TestEntry (:name |legacy-credentials-wire)
               :code $ quote $ let
                   credentials $ app.schema/Credentials :username |fixture-user :password |fixture-password
@@ -1929,8 +1941,8 @@
                 assert=
                   :: :user/log-in $ [] |fixture-user |fixture-password
                   , log-in
-                assert= (Result :ok |fixture-id)
-                  get-in logged-in $ [] :sessions 2 :user-id
+                assert= (Some |fixture-id)
+                  app.schema/lookup-path logged-in $ [] :sessions 2 :user-id
             %{} 'TestEntry (:name |legacy-dismiss-message-wire)
               :code $ quote $ let
                   db $ {} $ :sessions
@@ -1942,8 +1954,8 @@
                   :: :session/remove-message $ {} $ :id |dismissed
                   app.schema/remote-op-to-wire $ app.schema/RemoteOp :session/remove-message |dismissed
                 assert=
-                  Result :ok $ {} $ |kept |other
-                  get-in updated $ [] :sessions 1 :messages
+                  Some $ {} $ |kept |other
+                  app.schema/lookup-path updated $ [] :sessions 1 :messages
             %{} 'TestEntry (:name |guest-entry-writes-leave-store-untouched)
               :code $ quote $ let
                   db $ updater app.schema/database (app.schema/ConnectionOp :session/connect) 42 |connect 0
@@ -2013,11 +2025,11 @@
                   {} (:score |3) (:text |new)
                   , |u |new 100
               assert=
-                assoc-in db ([] :users |u :emotions |e)
+                app.schema/assoc-path db ([] :users |u :emotions |e)
                   {} (:id |e) (:score 2.5) (:text |updated) (:extra |entry-kept)
                 , edited
-              assert= (Result :ok 3)
-                get-in created $ [] :users |u :emotions |new :score
+              assert= (Some 3)
+                app.schema/lookup-path created $ [] :users |u :emotions |new :score
               assert= |root-kept $ .unwrap $ get created :extra
         'remove-one $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn remove-one (db id user-id)
@@ -2038,8 +2050,8 @@
       :defs $ {}
         'create-one $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn create-one (db op-data user-id op-id op-time)
-            app.schema/as-style $ assoc-in db ([] :users user-id :moods op-id)
-              merge (app.schema/as-style schema/mood) (app.schema/as-style op-data)
+            app.schema/as-style $ app.schema/assoc-path db ([] :users user-id :moods op-id)
+              app.schema/as-style $ merge (app.schema/as-style schema/mood) (app.schema/as-style op-data)
                 {} (:id op-id) (:time op-time)
           :examples $ []
           :schema $ quote $ Fn (Map Tag schema/DataValue) (Map Tag schema/DataValue) String String Number
@@ -2063,7 +2075,7 @@
       :defs $ {} $ 'change
         %{} 'CodeEntry (:doc |)
           :code $ quote $ defn change (db op-data sid)
-            app.schema/as-style $ assoc-in db ([] :sessions sid :router) op-data
+            app.schema/as-style $ app.schema/assoc-path db ([] :sessions sid :router) op-data
           :examples $ []
           :schema $ quote $ Fn (Map Tag app.schema/DataValue) (Map Tag app.schema/DataValue) Number
             -> $ Map Tag app.schema/DataValue
@@ -2073,8 +2085,8 @@
       :defs $ {}
         'connect $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn connect (db sid)
-            app.schema/as-style $ assoc-in db ([] :sessions sid)
-              merge schema/session $ {} $ :id sid
+            app.schema/as-style $ app.schema/assoc-path db ([] :sessions sid)
+              app.schema/as-style $ merge schema/session $ {} (:id sid)
           :examples $ []
           :schema $ quote $ Fn (Map Tag schema/DataValue) Number
             -> $ Map Tag schema/DataValue
@@ -2145,7 +2157,7 @@
             -> $ Map Tag schema/DataValue
         'log-out $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn log-out (db sid)
-            app.schema/as-style $ assoc-in db ([] :sessions sid :user-id) None
+            app.schema/as-style $ app.schema/assoc-path db ([] :sessions sid :user-id) None
           :examples $ []
           :schema $ quote $ Fn (Map Tag schema/DataValue) Number
             -> $ Map Tag schema/DataValue
@@ -2154,7 +2166,7 @@
             match
               app.schema/lookup-path db $ [] :sessions sid :user-id
               (:some user-id)
-                app.schema/as-map $ assoc-in db ([] :users user-id :history-mark) op-time
+                app.schema/as-map $ app.schema/assoc-path db ([] :users user-id :history-mark) op-time
               (:none) db
           :examples $ []
           :schema $ quote $ Fn (Map schema/DataValue schema/DataValue) schema/DataValue schema/DataValue schema/DataValue schema/DataValue
@@ -2185,9 +2197,9 @@
                           :text $ str "|Name is taken: " username
                 (:none)
                   app.schema/as-style $ -> db
-                    assoc-in ([] :sessions sid :user-id) op-id
-                    assoc-in ([] :users op-id)
-                      merge schema/user $ {} (:id op-id) (:name username) (:nickname username)
+                    app.schema/assoc-path ([] :sessions sid :user-id) op-id
+                    app.schema/assoc-path ([] :users op-id)
+                      app.schema/as-style $ merge schema/user $ {} (:id op-id) (:name username) (:nickname username)
                         :password $ md5 password
                         :avatar None
           :examples $ []
