@@ -223,7 +223,7 @@
                           {}
                         {}
                         fn (info d!)
-                          hint-fn $ Fn (Map Tag schema/DataValue)
+                          fn-type $ Fn (Map Tag schema/DataValue)
                             Fn schema/UiOp $ -> Unit
                             -> Unit
                           d! $ app.schema/RemoteOp :session/remove-message $ decode-map-as (app.schema/read-field info :id) 'String
@@ -254,7 +254,7 @@
                 {}
                   :style $ {} (:cursor :pointer) (:line-height |32px)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/UiOp $ -> Unit
                       -> Unit
                     d! $ app.schema/LocalOp :effect/connect
@@ -337,7 +337,7 @@
                     {}
                       :style $ merge ui/link
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn app.schema/UiOp $ -> Unit
                           -> Unit
                         d! $ app.schema/RemoteOp :router/change $ decode-map-as
@@ -350,7 +350,7 @@
                   a
                     {} (:style ui/link)
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn app.schema/UiOp $ -> Unit
                           -> Unit
                         d! $ app.schema/RemoteOp :router/change $ decode-map-as
@@ -388,7 +388,7 @@
                   {}
                     :style $ {} (:width 400) (:max-width |86%)
                     :render $ fn (on-close)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Fn $ -> Unit
                         -> respo.schema/Element
                       div
@@ -410,7 +410,7 @@
                             :value $ decode-map-as (app.schema/read-field state :draft) 'String
                             :placeholder "|Some notes..."
                             :on-input $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn app.schema/UiOp $ -> Unit
                                 -> Unit
                               d! $ app.schema/LocalOp :states cursor $ assoc state :draft (respo.core/event-value e)
@@ -421,7 +421,7 @@
                           span $ {}
                           button $ {} (:style ui/button) (:inner-text |Submit)
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn app.schema/UiOp $ -> Unit
                                 -> Unit
                               d! $ app.schema/RemoteOp :mood/create-one $ decode-map-as
@@ -433,7 +433,7 @@
                               , &unit
                   decode-map-as (app.schema/read-field state :show-editor?) 'Bool
                   fn (d!)
-                    hint-fn $ Fn
+                    fn-type $ Fn
                       Fn app.schema/UiOp $ -> Unit
                       -> Unit
                     d! $ app.schema/LocalOp :states cursor $ assoc state :show-editor? false
@@ -463,7 +463,7 @@
                       size 24
                     {} (:background-color color) (:height size) (:width size) (:border-radius |6px) (:display :inline-block) (:margin "|0 8px 8px 0") (:cursor :pointer)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/LocalOp $ -> Unit
                       -> Unit
                     d! $ on-pick color
@@ -494,7 +494,7 @@
                 comp-field |Name $ input $ {} (:style ui/input)
                   :value $ decode-map-as (app.schema/read-field form :text) 'String
                   :on-input $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/UiOp $ -> Unit
                       -> Unit
                     d! $ app.schema/LocalOp :states cursor $ assoc form :text (respo.core/event-value e)
@@ -506,7 +506,7 @@
                     (String draft) draft
                   :type |number
                   :on-input $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/UiOp $ -> Unit
                       -> Unit
                     d! $ app.schema/LocalOp :states cursor $ assoc form :score (respo.core/event-value e)
@@ -517,7 +517,7 @@
                     :style $ merge ui/input $ {} (:font-family ui/font-code)
                     :value $ decode-map-as (app.schema/read-field form :color) 'String
                     :on-input $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/UiOp $ -> Unit
                         -> Unit
                       d! $ app.schema/LocalOp :states cursor $ assoc form :color (respo.core/event-value e)
@@ -537,17 +537,17 @@
                           :border $ hsl 10 50 60
                         :inner-text |Delete
                         :on-click $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn schema/UiOp (-> Unit) (:features :io :state)
                             -> Unit
                             :features :io :state
                           .show delete-plugin
                             fn (op)
-                              hint-fn $ Fn schema/UiOp (-> Unit) (:features :io :state)
+                              fn-type $ Fn schema/UiOp (-> Unit) (:features :io :state)
                               d! op
                               , &unit
                             fn ()
-                              hint-fn $ Fn $ -> Unit
+                              fn-type $ Fn $ -> Unit
                               d! $ app.schema/RemoteOp :router/change $ decode-map-as
                                 {} $ :name :emotions
                                 Map Tag app.schema/DataValue
@@ -559,7 +559,7 @@
                       , None
                     button $ {} (:style ui/button)
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn schema/UiOp $ -> Unit
                           -> Unit
                         d! $ app.schema/RemoteOp :emotion/create-one $ decode-map-as form (Map Tag app.schema/DataValue)
@@ -628,7 +628,7 @@
                 a
                   {}
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn app.schema/UiOp $ -> Unit
                         -> Unit
                       d! $ app.schema/RemoteOp :router/change $ decode-map-as
@@ -733,17 +733,17 @@
                       , "|MM-DD HH:mm"
                   span
                     {} $ :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn app.schema/UiOp (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
                       .show remove-plugin
                         fn (op)
-                          hint-fn $ Fn app.schema/UiOp (-> Unit) (:features :io :state)
+                          fn-type $ Fn app.schema/UiOp (-> Unit) (:features :io :state)
                           d! op
                           , &unit
                         fn ()
-                          hint-fn $ Fn $ -> Unit
+                          fn-type $ Fn $ -> Unit
                           d! $ app.schema/RemoteOp :mood/remove-one $ decode-map-as (app.schema/read-field mood :id) 'String
                           , &unit
                     comp-i :x 14 $ hsl 0 0 80
@@ -822,7 +822,7 @@
                     div ({})
                       input $ {} (:placeholder |Username) (:value username) (:style ui/input)
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn schema/UiOp $ -> Unit
                             -> Unit
                           d! $ app.schema/LocalOp :states cursor $ assoc state :username (respo.core/event-value e)
@@ -831,7 +831,7 @@
                     div ({})
                       input $ {} (:placeholder |Password) (:value password) (:style ui/input)
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn schema/UiOp $ -> Unit
                             -> Unit
                           d! $ app.schema/LocalOp :states cursor $ assoc state :password (respo.core/event-value e)
@@ -856,7 +856,7 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn schema/UiOp $ -> Unit
                 -> Unit
                 :features :js-ffi
@@ -897,7 +897,7 @@
               div
                 {}
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/UiOp $ -> Unit
                       -> Unit
                     d! $ app.schema/RemoteOp :router/change $ decode-map-as
@@ -910,7 +910,7 @@
                 {}
                   :style $ {} $ :cursor |pointer
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/UiOp $ -> Unit
                       -> Unit
                     d! $ app.schema/RemoteOp :router/change $ decode-map-as
@@ -969,7 +969,7 @@
                   {}
                     :style $ merge ui/button
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/UiOp $ -> Unit
                         -> Unit
                         :features :js-ffi
@@ -983,7 +983,7 @@
                   {}
                     :style $ merge ui/button $ {} (:color :red) (:border-color :red)
                     :on-click $ fn (e dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/UiOp $ -> Unit
                         -> Unit
                         :features :js-ffi
@@ -1182,7 +1182,7 @@
               (Map m)
                 edn-diff/TwigVal :map $ map (.to-list m)
                   fn (pair)
-                    hint-fn $ Fn (Tuple DataValue DataValue) (-> edn-diff/TwigEntry)
+                    fn-type $ Fn (Tuple DataValue DataValue) (-> edn-diff/TwigEntry)
                     edn-diff/TwigEntry :key
                       data-value->twig-key $ .unwrap $ first pair
                       , :val $ data-value->twig-val $ .unwrap (last pair)
@@ -1332,7 +1332,7 @@
           :code $ quote $ defn lookup-path (value path)
             foldl path (Some value)
               fn (acc key)
-                hint-fn $ Fn (Option DataValue) DataValue $ -> (Option DataValue)
+                fn-type $ Fn (Option DataValue) DataValue $ -> (Option DataValue)
                 match acc
                   (:none) None
                   (:some current)
@@ -1870,7 +1870,7 @@
               (app.schema/RemoteOp action)
                 let
                     with-user $ fn (apply!)
-                      hint-fn $ Fn
+                      fn-type $ Fn
                         Fn String $ -> $ Map Tag schema/DataValue
                         -> $ Map Tag schema/DataValue
                       match
@@ -1990,7 +1990,7 @@
           :code $ quote $ defn create-one (db op-data user-id op-id op-time)
             app.schema/as-style $ app.schema/update-path db ([] :users user-id :emotions)
               fn (emotions-option)
-                hint-fn $ Fn (Option schema/DataValue)
+                fn-type $ Fn (Option schema/DataValue)
                   -> $ Map schema/DataValue schema/DataValue
                 let
                     emotions $ app.schema/as-map $ .unwrap-or emotions-option ({})
@@ -2035,7 +2035,7 @@
           :code $ quote $ defn remove-one (db id user-id)
             app.schema/as-style $ app.schema/update-path db ([] :users user-id :emotions)
               fn (emotions-option)
-                hint-fn $ Fn (Option schema/DataValue)
+                fn-type $ Fn (Option schema/DataValue)
                   -> $ Map schema/DataValue schema/DataValue
                 dissoc
                   app.schema/as-map $ .unwrap-or emotions-option $ {}
@@ -2060,7 +2060,7 @@
           :code $ quote $ defn remove-one (db id user-id)
             app.schema/as-style $ app.schema/update-path db ([] :users user-id :moods)
               fn (moods-option)
-                hint-fn $ Fn (Option schema/DataValue)
+                fn-type $ Fn (Option schema/DataValue)
                   -> $ Map schema/DataValue schema/DataValue
                 dissoc
                   app.schema/as-map $ .unwrap-or moods-option $ {}
@@ -2101,7 +2101,7 @@
           :code $ quote $ defn remove-message (db id sid)
             app.schema/as-style $ app.schema/update-path db ([] :sessions sid :messages)
               fn (messages-option)
-                hint-fn $ Fn (Option schema/DataValue)
+                fn-type $ Fn (Option schema/DataValue)
                   -> $ Map schema/DataValue schema/DataValue
                 dissoc
                   app.schema/as-map $ .unwrap-or messages-option $ {}
@@ -2130,7 +2130,7 @@
                       (:err _) false
               app.schema/as-style $ app.schema/update-path db ([] :sessions sid)
                 fn (session-option)
-                  hint-fn $ Fn (Option schema/DataValue)
+                  fn-type $ Fn (Option schema/DataValue)
                     -> $ Map Tag schema/DataValue
                   let
                       session $ schema/as-style $ .unwrap-or session-option schema/session
@@ -2189,7 +2189,7 @@
                 (:some _user)
                   app.schema/as-style $ app.schema/update-path db ([] :sessions sid :messages)
                     fn (messages-option)
-                      hint-fn $ Fn (Option schema/DataValue)
+                      fn-type $ Fn (Option schema/DataValue)
                         -> $ Map schema/DataValue schema/DataValue
                       assoc
                         app.schema/as-map $ .unwrap-or messages-option $ {}
