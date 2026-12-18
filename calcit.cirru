@@ -856,10 +856,6 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              fn-type $ Fn respo.schema/RespoEvent
-                Fn schema/UiOp $ -> Unit
-                -> Unit
-                :features :js-ffi
               dispatch! $ if signup?
                 app.schema/RemoteOp :user/sign-up $ app.schema/Credentials :username username :password password
                 app.schema/RemoteOp :user/log-in $ app.schema/Credentials :username username :password password
@@ -1123,16 +1119,15 @@
               (:err _) (raise "|Emotion score must be Number or numeric String")
           :examples $ []
           :schema $ quote $ Fn T (-> Number) (:generics T)
-          :tests $ [] $ %{} 'TestEntry (:name |legacy-score-boundary)
-            :code $ quote $ do
-              assert= 0 $ as-score 0
-              assert= 12.5 $ as-score |12.5
-              assert= true $ try
-                do (as-score |) false
-                fn (message) true
-              assert= true $ try
-                do (as-score |not-a-score) false
-                fn (message) true
+          :tests $ []
+            %{} 'TestEntry (:name |legacy-score-boundary)
+              :code $ quote $ do
+                assert= 0 $ as-score 0
+                assert= 12.5 $ as-score |12.5
+            %{} 'TestEntry (:expect-trap "|Invalid emotion score: ") (:name |legacy-score-boundary-empty-traps)
+              :code $ quote $ as-score |
+            %{} 'TestEntry (:expect-trap "|Invalid emotion score: not-a-score") (:name |legacy-score-boundary-invalid-traps)
+              :code $ quote $ as-score |not-a-score
         'as-string-map $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn as-string-map (value)
             decode-map-as value $ Map String app.schema/DataValue
