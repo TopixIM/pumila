@@ -1027,6 +1027,7 @@
         'DataValue $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion DataValue Bool Number String Tag (Option app.schema/DataValue) (List app.schema/DataValue) (Map app.schema/DataValue app.schema/DataValue)
           :examples $ []
+          :schema $ quote UnionDef
         'LocalOp $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defenum LocalOp
             :states (List respo.schema/CoordKey) app.schema/DataValue
@@ -1666,7 +1667,7 @@
               sync-clients! @*reader-reel
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :state)
+          :schema $ quote $ Fn (-> Unit) (:features :io :state)
         'run-server! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn run-server! (port)
             wss-serve! (&{} :port port)
@@ -1715,7 +1716,7 @@
           :schema $ quote $ Fn
             cumulo-reel.core/ReelState $ Map Tag schema/DataValue
             -> Unit
-            :features :state
+            :features :io :state
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.server
           :require (app.schema :as schema)
@@ -1806,6 +1807,7 @@
           :examples $ []
           :schema $ quote $ Fn (Map Tag app.schema/DataValue) app.schema/DataValue Number
             -> $ Map Tag app.schema/DataValue
+            :features :io
         'twig-members $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn twig-members (sessions users)
             -> sessions $ filter-map-kv $ fn (k session)
@@ -3402,21 +3404,13 @@
                 _0 $ .unwrap $ init-state |
                 r0 $ .unwrap $ on-connect (rt/to-u32 1) (rt/to-u64 100)
                 _1 $ assert= 1 $ &list:count (:frames r0)
-                r1 $ .unwrap $ on-message (rt/to-u32 1)
-                  format-cirru-edn $ :: :user/sign-up $ [] |alice |123456
-                  , |u1 (rt/to-u64 101)
+                r1 $ .unwrap $ on-message (rt/to-u32 1) "|:: :user/sign-up $ [] |alice |123456" |u1 (rt/to-u64 101)
                 _2 $ assert= true $ :dirty r1
                 _3 $ assert= 1 $ &+ (:reel-length r1) 0
                 r2 $ .unwrap $ on-connect (rt/to-u32 2) (rt/to-u64 102)
-                r3 $ .unwrap $ on-message (rt/to-u32 2)
-                  format-cirru-edn $ :: :user/log-in $ [] |alice |123456
-                  , |op2 (rt/to-u64 103)
-                r4 $ .unwrap $ on-message (rt/to-u32 1)
-                  format-cirru-edn $ :: :emotion/create-one $ {} (:text |Calm) (:score 8) (:color |#44aa88)
-                  , |e1 (rt/to-u64 104)
-                r5 $ .unwrap $ on-message (rt/to-u32 1)
-                  format-cirru-edn $ :: :mood/create-one $ {} (:emotion-id |e1) (:text |Sunny)
-                  , |m1 (rt/to-u64 105)
+                r3 $ .unwrap $ on-message (rt/to-u32 2) "|:: :user/log-in $ [] |alice |123456" |op2 (rt/to-u64 103)
+                r4 $ .unwrap $ on-message (rt/to-u32 1) "|:: :emotion/create-one $ {} (:text |Calm) (:score 8) (:color |#44aa88)" |e1 (rt/to-u64 104)
+                r5 $ .unwrap $ on-message (rt/to-u32 1) "|:: :mood/create-one $ {} (:emotion-id |e1) (:text |Sunny)" |m1 (rt/to-u64 105)
                 frames5 $ :frames r5
                 snap $ export-snapshot
                 _4 $ assert= true $ .err? (init-state "|:: :bad (")
@@ -3427,9 +3421,7 @@
                 patch6 $ :payload $ &list:nth (:frames r6) 0
                 changes6 $ .unwrap $ app.schema/parse-patch-frame patch6
                 store6 $ .unwrap $ app.schema/apply-server-patch None changes6
-                r7 $ .unwrap $ on-message (rt/to-u32 3)
-                  format-cirru-edn $ :: :user/log-in $ [] |alice |123456
-                  , |op3 (rt/to-u64 201)
+                r7 $ .unwrap $ on-message (rt/to-u32 3) "|:: :user/log-in $ [] |alice |123456" |op3 (rt/to-u64 201)
                 patch7 $ :payload $ &list:nth (:frames r7) 0
                 changes7 $ .unwrap $ app.schema/parse-patch-frame patch7
                 store7 $ .unwrap $ app.schema/apply-server-patch (Some store6) changes7
