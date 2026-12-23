@@ -118,7 +118,11 @@
                   .some? $ js-nullish->option client-errors
                   .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
+                do
+                  show-hud! |inactive $ assert-type nil $ JsNullish String
+                  clear-cache!
+                  render-app!
+                  println "|Code updated."
             , &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'render-app! $ %{} 'CodeEntry
@@ -1153,33 +1157,31 @@
             -> $ Result (List edn-diff/TwigChange) String
         'decode-server-op $ %{} 'CodeEntry
           :code $ quote $ defn decode-server-op (message)
-            if (enum? message)
-              match message
-                (:session/connect) (app.schema/ConnectionOp :session/connect)
-                (:session/disconnect) (app.schema/ConnectionOp :session/disconnect)
-                (:session/remove-message value)
-                  app.schema/RemoteOp :session/remove-message $ decode-map-as
-                    read-field
-                      decode-map-as value $ Map Tag app.schema/DataValue
-                      , :id
-                    , 'String
-                (:user/log-in value)
-                  app.schema/RemoteOp :user/log-in $ decode-credentials value
-                (:user/sign-up value)
-                  app.schema/RemoteOp :user/sign-up $ decode-credentials value
-                (:user/log-out _) (app.schema/RemoteOp :user/log-out)
-                (:router/change value)
-                  app.schema/RemoteOp :router/change $ decode-map-as value $ Map Tag app.schema/DataValue
-                (:emotion/create-one value)
-                  app.schema/RemoteOp :emotion/create-one $ decode-map-as value $ Map Tag app.schema/DataValue
-                (:emotion/remove-one value)
-                  app.schema/RemoteOp :emotion/remove-one $ decode-map-as value 'String
-                (:mood/create-one value)
-                  app.schema/RemoteOp :mood/create-one $ decode-map-as value $ Map Tag app.schema/DataValue
-                (:mood/remove-one value)
-                  app.schema/RemoteOp :mood/remove-one $ decode-map-as value 'String
-                _ $ raise "|Unknown Pumila wire operation"
-              raise "|Expected an operation Enum"
+            match message
+              (:session/connect) (app.schema/ConnectionOp :session/connect)
+              (:session/disconnect) (app.schema/ConnectionOp :session/disconnect)
+              (:session/remove-message value)
+                app.schema/RemoteOp :session/remove-message $ decode-map-as
+                  read-field
+                    decode-map-as value $ Map Tag app.schema/DataValue
+                    , :id
+                  , 'String
+              (:user/log-in value)
+                app.schema/RemoteOp :user/log-in $ decode-credentials value
+              (:user/sign-up value)
+                app.schema/RemoteOp :user/sign-up $ decode-credentials value
+              (:user/log-out _) (app.schema/RemoteOp :user/log-out)
+              (:router/change value)
+                app.schema/RemoteOp :router/change $ decode-map-as value $ Map Tag app.schema/DataValue
+              (:emotion/create-one value)
+                app.schema/RemoteOp :emotion/create-one $ decode-map-as value $ Map Tag app.schema/DataValue
+              (:emotion/remove-one value)
+                app.schema/RemoteOp :emotion/remove-one $ decode-map-as value 'String
+              (:mood/create-one value)
+                app.schema/RemoteOp :mood/create-one $ decode-map-as value $ Map Tag app.schema/DataValue
+              (:mood/remove-one value)
+                app.schema/RemoteOp :mood/remove-one $ decode-map-as value 'String
+              _ $ raise "|Unknown Pumila wire operation"
           :schema $ quote $ Fn Input (-> ServerOp) (:generics Input) (:open :decode)
         'edit-route-data $ %{} 'CodeEntry
           :code $ quote $ defn edit-route-data (router)
