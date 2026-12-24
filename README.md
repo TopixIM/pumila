@@ -4,7 +4,7 @@ Pumila
 
 > Personal message logger.
 
-- 源码浏览：[Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/pumila)
+- 源码浏览：<a href="https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/pumila" target="_blank" rel="noopener noreferrer">Calcit Viewer</a>
 
 ### Workflow
 
