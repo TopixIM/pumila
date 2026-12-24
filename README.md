@@ -4,6 +4,8 @@ Pumila
 
 > Personal message logger.
 
+- 源码浏览：[Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/pumila)
+
 ### Workflow
 
 https://github.com/Cumulo/calcium-workflow
