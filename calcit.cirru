@@ -1783,16 +1783,17 @@
           :tests $ []
             %{} 'TestEntry (:name |checked-create-metadata-and-open-fields)
               :code $ quote $ let
-                  db $ {} (:extra |root-kept)
-                    :sessions $ {} $ 1
-                      {} $ :user-id |u
-                    :users $ {} $ |u
-                      {}
-                        :emotions $ {}
-                        :moods $ {}
-                  emotion-op $ app.schema/decode-server-op $ :: :emotion/create-one
+                  db $ .unwrap $ app.schema/as-map-option
+                    {} (:extra |root-kept)
+                      :sessions $ {} $ 1
+                        {} $ :user-id |u
+                      :users $ {} $ |u
+                        {}
+                          :emotions $ {}
+                          :moods $ {}
+                  emotion-op $ app.schema/decode-server-op $ app.schema/RemoteWireOp :emotion/create-one
                     {} (:score |3) (:text |new) (:extra |entry-kept)
-                  mood-op $ app.schema/decode-server-op $ :: :mood/create-one
+                  mood-op $ app.schema/decode-server-op $ app.schema/RemoteWireOp :mood/create-one
                     {} (:text |mood) (:extra |mood-kept)
                   created $ updater db emotion-op 1 |e 100
                   logged $ updater db mood-op 1 |m 200
@@ -1815,22 +1816,23 @@
                   second-session $ updater registered connect 2 |connect-2 2
                   logged-in $ updater second-session (app.schema/decode-server-op log-in) 2 |login 3
                 assert=
-                  :: :user/sign-up $ [] |fixture-user |fixture-password
+                  app.schema/RemoteWireOp :user/sign-up $ [] |fixture-user |fixture-password
                   , sign-up
                 assert=
-                  :: :user/log-in $ [] |fixture-user |fixture-password
+                  app.schema/RemoteWireOp :user/log-in $ [] |fixture-user |fixture-password
                   , log-in
                 assert= (Some |fixture-id)
                   app.schema/lookup-path logged-in $ [] :sessions 2 :user-id
             %{} 'TestEntry (:name |legacy-dismiss-message-wire)
               :code $ quote $ let
-                  db $ {} $ :sessions
-                    {} $ 1 $ {}
-                      :messages $ {} (|dismissed |old) (|kept |other)
-                  wire $ :: :session/remove-message $ {} (:id |dismissed) (:index 0) (:time 100)
-                  updated $ updater db (app.schema/decode-server-op wire) 1 |dismiss 101
+                  db $ .unwrap $ app.schema/as-map-option
+                    {} $ :sessions $ {}
+                      1 $ {} $ :messages
+                        {} (|dismissed |old) (|kept |other)
+                  op $ app.schema/parse-server-op "|[] :session/remove-message $ {} (:id |dismissed) (:index 0) (:time 100)"
+                  updated $ updater db op 1 |dismiss 101
                 assert=
-                  :: :session/remove-message $ {} $ :id |dismissed
+                  app.schema/RemoteWireOp :session/remove-message $ {} $ :id |dismissed
                   app.schema/remote-op-to-wire $ app.schema/RemoteOp :session/remove-message |dismissed
                 assert=
                   Some $ {} $ |kept |other
@@ -1838,20 +1840,24 @@
             %{} 'TestEntry (:name |guest-entry-writes-leave-store-untouched)
               :code $ quote $ let
                   db $ updater app.schema/database (app.schema/ConnectionOp :session/connect) 42 |connect 0
-                  draft $ {} (:text |guest-fixture) (:score 1)
-                assert= db $ updater db (app.schema/RemoteOp :emotion/create-one draft) 42 |create 1
+                assert= db $ updater db
+                  app.schema/RemoteOp :emotion/create-one $ {} (:text |guest-fixture) (:score 1)
+                  , 42 |create 1
                 assert= db $ updater db (app.schema/RemoteOp :emotion/remove-one |unknown) 42 |remove 2
-                assert= db $ updater db (app.schema/RemoteOp :mood/create-one draft) 42 |create 3
+                assert= db $ updater db
+                  app.schema/RemoteOp :mood/create-one $ {} (:text |guest-fixture) (:score 1)
+                  , 42 |create 3
                 assert= db $ updater db (app.schema/RemoteOp :mood/remove-one |unknown) 42 |remove 4
             %{} 'TestEntry (:name |create-emotion-with-nil-id)
               :code $ quote $ let
-                  db $ {}
-                    :sessions $ {} $ 1
-                      {} $ :user-id |u
-                    :users $ {} $ |u
-                      {}
-                        :emotions $ {}
-                        :moods $ {}
+                  db $ .unwrap $ app.schema/as-map-option
+                    {}
+                      :sessions $ {} $ 1
+                        {} $ :user-id |u
+                      :users $ {} $ |u
+                        {}
+                          :emotions $ {}
+                          :moods $ {}
                   op $ app.schema/RemoteOp :emotion/create-one $ {} (:id None) (:score |3) (:text |sample)
                   updated $ updater db op 1 |new 100
                 assert= (Some |sample)
@@ -1889,12 +1895,13 @@
             -> $ Map Tag schema/DataValue
           :tests $ [] $ %{} 'TestEntry (:name |legacy-score-partial-edit)
             :code $ quote $ let
-                db $ {} (:extra |root-kept)
-                  :sessions $ {} $ 1
-                    {} $ :user-id |u
-                  :users $ {} $ |u
-                    {} $ :emotions $ {}
-                      |e $ {} (:id |e) (:score |2.5) (:text |old) (:extra |entry-kept)
+                db $ .unwrap $ app.schema/as-map-option
+                  {} (:extra |root-kept)
+                    :sessions $ {} $ 1
+                      {} $ :user-id |u
+                    :users $ {} $ |u
+                      {} $ :emotions $ {}
+                        |e $ {} (:id |e) (:score |2.5) (:text |old) (:extra |entry-kept)
                 edited $ create-one db
                   {} (:id |e) (:text |updated)
                   , |u |op 100
@@ -2941,17 +2948,15 @@
                 db0 $ empty-db
                 c1 $ apply-connect db0 1
                 db1 $ :db c1
-                signup-wire $ format-cirru-edn $ :: :user/sign-up ([] |alice |123456)
+                signup-wire "|:: :user/sign-up $ [] |alice |123456"
                 op1 $ .unwrap $ parse-wire-op signup-wire
                 s1 $ apply-wire-op db1 op1 1 |u1 100
                 db2 $ :db s1
-                emo-wire $ format-cirru-edn $ :: :emotion/create-one
-                  {} (:text |Calm) (:score |8) (:color |#44aa88)
+                emo-wire "|:: :emotion/create-one $ {} (:text |Calm) (:score |8) (:color |#44aa88)"
                 op2 $ .unwrap $ parse-wire-op emo-wire
                 s2 $ apply-wire-op db2 op2 1 |e1 101
                 db3 $ :db s2
-                mood-wire $ format-cirru-edn $ :: :mood/create-one
-                  {} (:emotion-id |e1) (:text |Morning)
+                mood-wire "|:: :mood/create-one $ {} (:emotion-id |e1) (:text |Morning)"
                 op3 $ .unwrap $ parse-wire-op mood-wire
                 s3 $ apply-wire-op db3 op3 1 |m1 102
                 db4 $ :db s3
