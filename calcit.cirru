@@ -65,7 +65,7 @@
                       render-app!
                   (:effect/connect) (connect!)
               (app.schema/RemoteOp action)
-                ws-send! $ schema/remote-op-to-wire action
+                ws-send! $ schema/remote-op-to-wire-frame action
             , &unit
           :schema $ quote $ Fn schema/UiOp (-> Unit) (:features :io :js-ffi :state)
         'dispatch-from-view! $ %{} 'CodeEntry
@@ -994,7 +994,7 @@
             :session/remove-message $ Map Tag String
             :user/log-in $ List String
             :user/sign-up $ List String
-            :user/log-out Unit
+            :user/log-out
             :router/change $ Map Tag app.schema/DataValue
             :emotion/create-one $ Map Tag app.schema/DataValue
             :emotion/remove-one String
@@ -1227,6 +1227,14 @@
               _ $ assert-type ({}) (Map Tag DataValue)
           :schema $ quote $ Fn EdnValue
             -> $ Map Tag DataValue
+        'edn-op-head-name $ %{} 'CodeEntry
+          :code $ quote $ defn edn-op-head-name (head)
+            match head
+              (:tag kind) (Some kind)
+              (:symbol kind) (Some kind)
+              _ None
+          :schema $ quote $ Fn EdnValue
+            -> $ Option String
         'emotion $ %{} 'CodeEntry
           :code $ quote $ def emotion
             {} (:id None) (:text |) (:score 0)
@@ -1269,6 +1277,34 @@
           :code $ quote $ def mood
             {} (:id None) (:emotion-id None) (:text |) (:time None)
           :schema $ quote $ Map Tag DataValue
+        'normalize-wire-op-text $ %{} 'CodeEntry
+          :code $ quote $ defn normalize-wire-op-text (raw)
+            let
+                trimmed $ trim raw
+              cond
+                  starts-with? trimmed "|%:: "
+                  let
+                      after $ trim $ .slice trimmed 4
+                      space-idx $ .unwrap-or (.find-index after "| ") -1
+                      newline-idx $ .unwrap-or (.find-index after &newline) -1
+                      split-idx $ cond
+                          and (> space-idx 0) (> newline-idx 0)
+                          if (< space-idx newline-idx) space-idx newline-idx
+                        (> space-idx 0) space-idx
+                        (> newline-idx 0) newline-idx
+                        true -1
+                    if (> split-idx 0)
+                      let
+                          body $ trim $ .slice after (&+ split-idx 1)
+                          cleaned $ if (.ends-with? body "| &unit")
+                            .slice body 0 $ Some $ &- (.len body) 6
+                            , body
+                        str "|[] " cleaned
+                      , trimmed
+                (starts-with? trimmed "|:: ")
+                  str "|[] " $ .slice trimmed 3
+                true trimmed
+          :schema $ quote $ Fn String (-> String)
         'notification $ %{} 'CodeEntry
           :code $ quote $ def notification
             {} (:id None) (:kind None) (:text None)
@@ -1282,7 +1318,8 @@
             -> $ Result (List edn-diff/TwigChange) String
         'parse-server-op $ %{} 'CodeEntry
           :code $ quote $ defn parse-server-op (text)
-            match (edn:parse text)
+            match
+              edn:parse $ normalize-wire-op-text text
               (:err detail)
                 raise $ str "|Invalid wire op: " detail
               (:ok edn)
@@ -1290,8 +1327,8 @@
                   (:list items)
                     if (empty? items) (raise "|Expected non-empty operation list")
                       match
-                        .unwrap $ .get items 0
-                        (:tag kind)
+                        edn-op-head-name $ .unwrap $ .get items 0
+                        (:some kind)
                           let
                               payload $ if
                                 > (.len items) 1
@@ -1315,6 +1352,22 @@
                         _ $ raise "|Expected operation tag"
                   _ $ raise "|Expected an operation list"
           :schema $ quote $ Fn String (-> ServerOp)
+          :tests $ [] $ %{} 'TestEntry (:name |wire-frame-and-nominal-roundtrip)
+            :code $ quote $ let
+                creds $ app.schema/Credentials :username |alice :password |secret
+                login-op $ app.schema/RemoteOp :user/log-in creds
+                signup-op $ app.schema/RemoteOp :user/sign-up creds
+                logout-op $ app.schema/RemoteOp :user/log-out
+                dismiss-op $ app.schema/RemoteOp :session/remove-message |msg-1
+              assert= login-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire-frame login-op)
+              assert= login-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire login-op)
+              assert= signup-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire-frame signup-op)
+              assert= signup-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire signup-op)
+              assert= logout-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire-frame logout-op)
+              assert= logout-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire logout-op)
+              assert= logout-op $ app.schema/parse-server-op "|%:: 'RemoteWireOp 'user/log-out &unit"
+              assert= dismiss-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire-frame dismiss-op)
+              assert= dismiss-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire dismiss-op)
         'read-field $ %{} 'CodeEntry
           :code $ quote $ defn read-field (value field)
             .unwrap $ lookup-field value field
@@ -1328,13 +1381,40 @@
                 RemoteWireOp :user/log-in $ [] (:username credentials) (:password credentials)
               (:user/sign-up credentials)
                 RemoteWireOp :user/sign-up $ [] (:username credentials) (:password credentials)
-              (:user/log-out) (RemoteWireOp :user/log-out &unit)
+              (:user/log-out) (RemoteWireOp :user/log-out)
               (:router/change value) (RemoteWireOp :router/change value)
               (:emotion/create-one value) (RemoteWireOp :emotion/create-one value)
               (:emotion/remove-one value) (RemoteWireOp :emotion/remove-one value)
               (:mood/create-one value) (RemoteWireOp :mood/create-one value)
               (:mood/remove-one value) (RemoteWireOp :mood/remove-one value)
           :schema $ quote $ Fn RemoteOp (-> RemoteWireOp)
+        'remote-op-to-wire-frame $ %{} 'CodeEntry
+          :code $ quote $ defn remote-op-to-wire-frame (op)
+            let
+                empty-wire $ assert-type ([]) (List DataValue)
+              match op
+                (:session/remove-message id)
+                  -> empty-wire (conj :session/remove-message)
+                    conj $ {} $ :id id
+                (:user/log-in credentials)
+                  -> empty-wire (conj :user/log-in)
+                    conj $ [] (:username credentials) (:password credentials)
+                (:user/sign-up credentials)
+                  -> empty-wire (conj :user/sign-up)
+                    conj $ [] (:username credentials) (:password credentials)
+                (:user/log-out) (conj empty-wire :user/log-out)
+                (:router/change value)
+                  -> empty-wire (conj :router/change) (conj value)
+                (:emotion/create-one value)
+                  -> empty-wire (conj :emotion/create-one) (conj value)
+                (:emotion/remove-one value)
+                  -> empty-wire (conj :emotion/remove-one) (conj value)
+                (:mood/create-one value)
+                  -> empty-wire (conj :mood/create-one) (conj value)
+                (:mood/remove-one value)
+                  -> empty-wire (conj :mood/remove-one) (conj value)
+          :schema $ quote $ Fn RemoteOp
+            -> $ List DataValue
         'router $ %{} 'CodeEntry
           :code $ quote $ def router
             {} (:name None) (:title None)
