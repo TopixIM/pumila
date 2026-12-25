@@ -1279,31 +1279,9 @@
           :schema $ quote $ Map Tag DataValue
         'normalize-wire-op-text $ %{} 'CodeEntry
           :code $ quote $ defn normalize-wire-op-text (raw)
-            let
-                trimmed $ trim raw
-              cond
-                  starts-with? trimmed "|%:: "
-                  let
-                      after $ trim $ .slice trimmed 4
-                      space-idx $ .unwrap-or (.find-index after "| ") -1
-                      newline-idx $ .unwrap-or (.find-index after &newline) -1
-                      split-idx $ cond
-                          and (> space-idx 0) (> newline-idx 0)
-                          if (< space-idx newline-idx) space-idx newline-idx
-                        (> space-idx 0) space-idx
-                        (> newline-idx 0) newline-idx
-                        true -1
-                    if (> split-idx 0)
-                      let
-                          body $ trim $ .slice after (&+ split-idx 1)
-                          cleaned $ if (.ends-with? body "| &unit")
-                            .slice body 0 $ Some $ &- (.len body) 6
-                            , body
-                        str "|[] " cleaned
-                      , trimmed
-                (starts-with? trimmed "|:: ")
-                  str "|[] " $ .slice trimmed 3
-                true trimmed
+            match (wss-wire/normalize-wire-op-text raw)
+              (:ok normalized) normalized
+              (:err _) (trim raw)
           :schema $ quote $ Fn String (-> String)
         'notification $ %{} 'CodeEntry
           :code $ quote $ def notification
@@ -1498,6 +1476,7 @@
         quote $ ns app.schema $ :require
           respo.util.format :refer $ hsl
           recollect.edn-diff :as edn-diff
+          wss.wire :as wss-wire
     'app.server $ %{} 'FileEntry
       :defs $ {}
         '*client-caches $ %{} 'CodeEntry
