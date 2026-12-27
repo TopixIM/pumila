@@ -1,0 +1,40 @@
+migration m0001_initial {
+  add struct User {
+    id: int
+    username: text
+    nickname: text
+    password_hash: text
+    created_at_ms: int
+  }
+  add struct Emotion {
+    id: int
+    owner_username: text
+    name: text
+    score: int
+    color: text
+    note: text
+    created_at_ms: int
+  }
+  add struct Mood {
+    id: int
+    owner_username: text
+    emotion_id: int
+    emotion_name: text
+    emotion_color: text
+    score: int
+    note: text
+    logged_at_ms: int
+  }
+  add table users: User {
+    key id
+  }
+  add unique index users.username
+  add table emotions: Emotion {
+    key id
+  }
+  add index emotions.owner_username
+  add table moods: Mood {
+    key id
+  }
+  add index moods.owner_username
+}

@@ -1,0 +1,7 @@
+update emotions
+filter id == $id && owner_username == $owner
+set name = $name
+set score = $score
+set color = $color
+set note = $note
+returning
