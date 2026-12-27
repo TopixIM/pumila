@@ -3297,27 +3297,24 @@
             fn-type $ Fn UnidBackend String String String Number String String Number
               -> $ Result EmotionRecord UnidError
               :features :io
-            match
-              db-next-id-from-query backend (str req-id |-next-eid) "|from emotions\naggregate { max_id = max id }"
-              (:err err) (Result :err err)
-              (:ok eid)
-                let
-                    em $ EmotionRecord :id eid :owner-username owner :name name :score score :color color :note note :created-at-ms now-ms
-                    q $ with-param
-                      query-request (str req-id |-ins-em) "|insert emotions $row\nreturning"
-                      , |row $ encode-emotion-row em
-                  match (execute-backend backend q)
-                    (:err err) (Result :err err)
-                    (:ok resp)
-                      match
-                        .first $ :rows resp
-                        (:none)
-                          Result :err $ decode-err "|insert emotions returned no rows"
-                        (:some row)
-                          match (decode-emotion-row row)
-                            (:err msg)
-                              Result :err $ decode-err msg
-                            (:ok saved) (Result :ok saved)
+            let?
+                eid $ db-next-id-from-query backend (str req-id |-next-eid) "|from emotions\naggregate { max_id = max id }"
+              let
+                  em $ EmotionRecord :id eid :owner-username owner :name name :score score :color color :note note :created-at-ms now-ms
+                  q $ with-param
+                    query-request (str req-id |-ins-em) "|insert emotions $row\nreturning"
+                    , |row $ encode-emotion-row em
+                let?
+                    resp $ execute-backend backend q
+                  match
+                    .first $ :rows resp
+                    (:none)
+                      Result :err $ decode-err "|insert emotions returned no rows"
+                    (:some row)
+                      match (decode-emotion-row row)
+                        (:err msg)
+                          Result :err $ decode-err msg
+                        (:ok saved) (Result :ok saved)
           :schema $ quote $ Fn UnidBackend String String String Number String String Number
             -> $ Result EmotionRecord UnidError
             :features :io
@@ -3327,27 +3324,24 @@
             fn-type $ Fn UnidBackend String String Number String String Number String Number
               -> $ Result MoodRecord UnidError
               :features :io
-            match
-              db-next-id-from-query backend (str req-id |-next-mid) "|from moods\naggregate { max_id = max id }"
-              (:err err) (Result :err err)
-              (:ok mid)
-                let
-                    m $ MoodRecord :id mid :owner-username owner :emotion-id emotion-id :emotion-name emotion-name :emotion-color emotion-color :score score :note note :logged-at-ms logged-at-ms
-                    q $ with-param
-                      query-request (str req-id |-ins-mood) "|insert moods $row\nreturning"
-                      , |row $ encode-mood-row m
-                  match (execute-backend backend q)
-                    (:err err) (Result :err err)
-                    (:ok resp)
-                      match
-                        .first $ :rows resp
-                        (:none)
-                          Result :err $ decode-err "|insert moods returned no rows"
-                        (:some row)
-                          match (decode-mood-row row)
-                            (:err msg)
-                              Result :err $ decode-err msg
-                            (:ok saved) (Result :ok saved)
+            let?
+                mid $ db-next-id-from-query backend (str req-id |-next-mid) "|from moods\naggregate { max_id = max id }"
+              let
+                  m $ MoodRecord :id mid :owner-username owner :emotion-id emotion-id :emotion-name emotion-name :emotion-color emotion-color :score score :note note :logged-at-ms logged-at-ms
+                  q $ with-param
+                    query-request (str req-id |-ins-mood) "|insert moods $row\nreturning"
+                    , |row $ encode-mood-row m
+                let?
+                    resp $ execute-backend backend q
+                  match
+                    .first $ :rows resp
+                    (:none)
+                      Result :err $ decode-err "|insert moods returned no rows"
+                    (:some row)
+                      match (decode-mood-row row)
+                        (:err msg)
+                          Result :err $ decode-err msg
+                        (:ok saved) (Result :ok saved)
           :schema $ quote $ Fn UnidBackend String String Number String String Number String Number
             -> $ Result MoodRecord UnidError
             :features :io
@@ -3357,17 +3351,16 @@
               -> $ Result Bool UnidError
               :features :io
             let
-                q $ with-param
-                  with-param
-                    query-request (str req-id |-del-em) "|delete emotions\nfilter id == $id && owner_username == $owner\nreturning"
-                    , |id $ unid-int id
-                  , |owner $ unid-text owner
-              match (execute-backend backend q)
-                (:err err) (Result :err err)
-                (:ok resp)
-                  Result :ok $ >
-                    .len $ :rows resp
-                    , 0
+                q $ with-params
+                  query-request (str req-id |-del-em) "|delete emotions\nfilter id == $id && owner_username == $owner\nreturning"
+                  {}
+                    |id $ unid-int id
+                    |owner $ unid-text owner
+              let?
+                  resp $ execute-backend backend q
+                Result :ok $ >
+                  .len $ :rows resp
+                  , 0
           :schema $ quote $ Fn UnidBackend String Number String
             -> $ Result Bool UnidError
             :features :io
@@ -3377,17 +3370,16 @@
               -> $ Result Bool UnidError
               :features :io
             let
-                q $ with-param
-                  with-param
-                    query-request (str req-id |-del-mood) "|delete moods\nfilter id == $id && owner_username == $owner\nreturning"
-                    , |id $ unid-int id
-                  , |owner $ unid-text owner
-              match (execute-backend backend q)
-                (:err err) (Result :err err)
-                (:ok resp)
-                  Result :ok $ >
-                    .len $ :rows resp
-                    , 0
+                q $ with-params
+                  query-request (str req-id |-del-mood) "|delete moods\nfilter id == $id && owner_username == $owner\nreturning"
+                  {}
+                    |id $ unid-int id
+                    |owner $ unid-text owner
+              let?
+                  resp $ execute-backend backend q
+                Result :ok $ >
+                  .len $ :rows resp
+                  , 0
           :schema $ quote $ Fn UnidBackend String Number String
             -> $ Result Bool UnidError
             :features :io
@@ -3397,23 +3389,22 @@
               -> $ Result (Option EmotionRecord) UnidError
               :features :io
             let
-                q $ with-param
-                  with-param
-                    query-request (str req-id |-find-em) "|from emotions\nfilter id == $id && owner_username == $owner\ntake 1"
-                    , |id $ unid-int id
-                  , |owner $ unid-text owner
-              match (execute-backend backend q)
-                (:err err) (Result :err err)
-                (:ok resp)
-                  match
-                    .first $ :rows resp
-                    (:none) (Result :ok None)
-                    (:some row)
-                      match (decode-emotion-row row)
-                        (:err msg)
-                          Result :err $ decode-err msg
-                        (:ok em)
-                          Result :ok $ Some em
+                q $ with-params
+                  query-request (str req-id |-find-em) "|from emotions\nfilter id == $id && owner_username == $owner\ntake 1"
+                  {}
+                    |id $ unid-int id
+                    |owner $ unid-text owner
+              let?
+                  resp $ execute-backend backend q
+                match
+                  .first $ :rows resp
+                  (:none) (Result :ok None)
+                  (:some row)
+                    match (decode-emotion-row row)
+                      (:err msg)
+                        Result :err $ decode-err msg
+                      (:ok em)
+                        Result :ok $ Some em
           :schema $ quote $ Fn UnidBackend String Number String
             -> $ Result (Option EmotionRecord) UnidError
             :features :io
@@ -3426,18 +3417,17 @@
                 q $ with-param
                   query-request (str req-id |-find-user) "|from users\nfilter username == $username\ntake 1"
                   , |username $ unid-text username
-              match (execute-backend backend q)
-                (:err err) (Result :err err)
-                (:ok resp)
-                  match
-                    .first $ :rows resp
-                    (:none) (Result :ok None)
-                    (:some row)
-                      match (decode-user-row row)
-                        (:err msg)
-                          Result :err $ decode-err msg
-                        (:ok u)
-                          Result :ok $ Some u
+              let?
+                  resp $ execute-backend backend q
+                match
+                  .first $ :rows resp
+                  (:none) (Result :ok None)
+                  (:some row)
+                    match (decode-user-row row)
+                      (:err msg)
+                        Result :err $ decode-err msg
+                      (:ok u)
+                        Result :ok $ Some u
           :schema $ quote $ Fn UnidBackend String String
             -> $ Result (Option UserRecord) UnidError
             :features :io
@@ -3455,37 +3445,27 @@
             fn-type $ Fn UnidBackend String String String String Number
               -> $ Result UserRecord UnidError
               :features :io
-            match
-              db-next-id-from-query backend (str req-id |-next-uid) "|from users\naggregate { max_id = max id }"
-              (:err err) (Result :err err)
-              (:ok uid)
-                let
-                    user $ UserRecord :id uid :username username :nickname nickname :password-hash password-hash :created-at-ms now-ms
-                    q $ with-param
-                      query-request (str req-id |-ins-user) "|insert users $row\nreturning"
-                      , |row $ encode-user-row user
-                  match (execute-backend backend q)
-                    (:err err) (Result :err err)
-                    (:ok resp)
-                      match
-                        .first $ :rows resp
-                        (:none)
-                          Result :err $ decode-err "|insert users returned no rows"
-                        (:some row)
-                          match (decode-user-row row)
-                            (:err msg)
-                              Result :err $ decode-err msg
-                            (:ok saved-user)
-                              match
-                                db-next-id-from-query backend (str req-id |-next-eid) "|from emotions\naggregate { max_id = max id }"
-                                (:err err) (Result :err err)
-                                (:ok eid0)
-                                  let
-                                      starters $ starter-emotions-for-user username eid0 now-ms
-                                    match
-                                      seed-emotions-loop backend req-id starters 0 $ .len starters
-                                      (:err err) (Result :err err)
-                                      (:ok _) (Result :ok saved-user)
+            let?
+                uid $ db-next-id-from-query backend (str req-id |-next-uid) "|from users\naggregate { max_id = max id }"
+                eid0 $ db-next-id-from-query backend (str req-id |-next-eid) "|from emotions\naggregate { max_id = max id }"
+              let
+                  user $ UserRecord :id uid :username username :nickname nickname :password-hash password-hash :created-at-ms now-ms
+                  starters $ starter-emotions-for-user username eid0 now-ms
+                  stmts $ [] "|insert many emotions $starters" "|insert users $user\nreturning"
+                  params $ {}
+                    |starters $ unid-list $ .map starters encode-emotion-row
+                    |user $ encode-user-row user
+                let?
+                    resp $ execute-script backend (str req-id |-reg-seed) stmts params
+                  match
+                    .first $ :rows resp
+                    (:none)
+                      Result :err $ decode-err "|insert users returned no rows"
+                    (:some row)
+                      match (decode-user-row row)
+                        (:err msg)
+                          Result :err $ decode-err msg
+                        (:ok saved-user) (Result :ok saved-user)
           :schema $ quote $ Fn UnidBackend String String String String Number
             -> $ Result UserRecord UnidError
             :features :io
@@ -3556,31 +3536,26 @@
               -> $ Result (Option EmotionRecord) UnidError
               :features :io
             let
-                q $ with-param
-                  with-param
-                    with-param
-                      with-param
-                        with-param
-                          with-param
-                            query-request (str req-id |-upd-em) "|update emotions\nfilter id == $id && owner_username == $owner\nset name = $name\nset score = $score\nset color = $color\nset note = $note\nreturning"
-                            , |id $ unid-int id
-                          , |owner $ unid-text owner
-                        , |name $ unid-text name
-                      , |score $ unid-int score
-                    , |color $ unid-text color
-                  , |note $ unid-text note
-              match (execute-backend backend q)
-                (:err err) (Result :err err)
-                (:ok resp)
-                  match
-                    .first $ :rows resp
-                    (:none) (Result :ok None)
-                    (:some row)
-                      match (decode-emotion-row row)
-                        (:err msg)
-                          Result :err $ decode-err msg
-                        (:ok em)
-                          Result :ok $ Some em
+                q $ with-params
+                  query-request (str req-id |-upd-em) "|update emotions\nfilter id == $id && owner_username == $owner\nset name = $name\nset score = $score\nset color = $color\nset note = $note\nreturning"
+                  {}
+                    |id $ unid-int id
+                    |owner $ unid-text owner
+                    |name $ unid-text name
+                    |score $ unid-int score
+                    |color $ unid-text color
+                    |note $ unid-text note
+              let?
+                  resp $ execute-backend backend q
+                match
+                  .first $ :rows resp
+                  (:none) (Result :ok None)
+                  (:some row)
+                    match (decode-emotion-row row)
+                      (:err msg)
+                        Result :err $ decode-err msg
+                      (:ok em)
+                        Result :ok $ Some em
           :schema $ quote $ Fn UnidBackend String Number String String Number String String
             -> $ Result (Option EmotionRecord) UnidError
             :features :io
@@ -3632,26 +3607,6 @@
             fn-type $ Fn AppConfig $ -> UnidBackend
             wasi-backend $ with-bearer-token (default-client-config) (:unionid-token cfg)
           :schema $ quote $ Fn AppConfig (-> UnidBackend)
-        'seed-emotions-loop $ %{} 'CodeEntry
-          :code $ quote $ defn seed-emotions-loop (backend req-id starters idx n)
-            fn-type $ Fn UnidBackend String (List EmotionRecord) Number Number
-              -> $ Result Unit UnidError
-              :features :io
-            if (>= idx n) (Result :ok &unit)
-              match (.get starters idx)
-                (:none) (Result :ok &unit)
-                (:some em)
-                  let
-                      q $ with-param
-                        query-request (str req-id |-seed-em- idx) "|insert emotions $row\nreturning"
-                        , |row $ encode-emotion-row em
-                    match (execute-backend backend q)
-                      (:err err) (Result :err err)
-                      (:ok _)
-                        recur backend req-id starters (+ idx 1) n
-          :schema $ quote $ Fn UnidBackend String (List EmotionRecord) Number Number
-            -> $ Result Unit UnidError
-            :features :io
         'unid-error->api-error $ %{} 'CodeEntry
           :code $ quote $ defn unid-error->api-error (err req-id)
             fn-type $ Fn UnidError String $ -> ApiError
@@ -3671,10 +3626,10 @@
           app.wasi.config :refer $ AppConfig
           app.wasi.domain :refer $ EmotionRecord MoodRecord UserRecord conflict-error decode-emotion-row decode-mood-row decode-opt-int-col decode-user-row encode-emotion-row encode-mood-row encode-user-row starter-emotions-for-user
           calcit.web.http :refer $ ApiError bad-gateway bad-request with-error-request-id
-          unionid.client :refer $ UnidBackend execute-backend health-backend wasi-backend
-          unionid.protocol :refer $ HealthStatus UnidError query-request unid-error with-param
+          unionid.client :refer $ UnidBackend execute-backend execute-script health-backend wasi-backend
+          unionid.protocol :refer $ HealthStatus UnidError query-request unid-error with-param with-params
           unionid.wasi :refer $ default-client-config with-bearer-token
-          unionid.wire :refer $ UnidValue unid-int unid-text
+          unionid.wire :refer $ UnidValue unid-int unid-list unid-text
     'app.wasi.domain $ %{} 'FileEntry
       :defs $ {}
         'AuthUser $ %{} 'CodeEntry
@@ -4414,9 +4369,8 @@
                       |created_at_ms $ unionid.wire/unid-int 1700000000000
                     store $ -> (unionid.mock/empty-mock-store)
                       unionid.mock/with-mock-rows "|from users\naggregate { max_id = max id }" ([]) ([])
-                      unionid.mock/with-mock-rows "|insert users $row\nreturning" ([]) ([] alice-row)
                       unionid.mock/with-mock-rows "|from emotions\naggregate { max_id = max id }" ([]) ([])
-                      unionid.mock/with-mock-rows "|insert emotions $row\nreturning" ([]) ([])
+                      unionid.mock/with-mock-rows "|insert many emotions $starters\ninsert users $user\nreturning" ([]) ([] alice-row)
                     backend $ unionid.client/mock-backend store
                     reg-body $ .to-json $ JsonValue :object
                       {}
@@ -4529,31 +4483,6 @@
                 assert= (assert-type 404 UInt16) (:status b-post-a-mood)
                 assert= (assert-type 404 UInt16) (:status b-del-a-mood)
               :tags $ #{} :io
-        'ctx-bad-request $ %{} 'CodeEntry
-          :code $ quote $ defn ctx-bad-request (ctx msg)
-            fn-type $ Fn WebContext String $ -> HttpResponse
-            error-response $ with-error-request-id (bad-request msg) (:request-id ctx)
-          :schema $ quote $ Fn WebContext String (-> HttpResponse)
-        'ctx-forbidden $ %{} 'CodeEntry
-          :code $ quote $ defn ctx-forbidden (ctx msg)
-            fn-type $ Fn WebContext String $ -> HttpResponse
-            error-response $ with-error-request-id (forbidden msg) (:request-id ctx)
-          :schema $ quote $ Fn WebContext String (-> HttpResponse)
-        'ctx-internal-error $ %{} 'CodeEntry
-          :code $ quote $ defn ctx-internal-error (ctx msg)
-            fn-type $ Fn WebContext String $ -> HttpResponse
-            error-response $ with-error-request-id (internal-error msg) (:request-id ctx)
-          :schema $ quote $ Fn WebContext String (-> HttpResponse)
-        'ctx-not-found $ %{} 'CodeEntry
-          :code $ quote $ defn ctx-not-found (ctx msg)
-            fn-type $ Fn WebContext String $ -> HttpResponse
-            error-response $ with-error-request-id (not-found msg) (:request-id ctx)
-          :schema $ quote $ Fn WebContext String (-> HttpResponse)
-        'ctx-unauthorized $ %{} 'CodeEntry
-          :code $ quote $ defn ctx-unauthorized (ctx msg)
-            fn-type $ Fn WebContext String $ -> HttpResponse
-            error-response $ with-error-request-id (unauthorized msg) (:request-id ctx)
-          :schema $ quote $ Fn WebContext String (-> HttpResponse)
         'handle-request $ %{} 'CodeEntry
           :code $ quote $ defn handle-request (req)
             fn-type $ Fn HttpRequest
@@ -4578,249 +4507,195 @@
             :features :io
         'issue-auth-response $ %{} 'CodeEntry
           :code $ quote $ defn issue-auth-response (cfg ctx status user)
-            fn-type $ Fn AppConfig WebContext UInt16 UserRecord (-> HttpResponse) (:features :io)
+            fn-type $ Fn AppConfig WebContext UInt16 UserRecord
+              -> $ Result HttpResponse ApiError
+              :features :io
             let
                 now-ms $ now-epoch-ms
                 principal $ AuthPrincipal :subject (:username user) :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 2592000000) :session-id $ :request-id ctx
-              match
-                sign-jwt-hs256 (:jwt-secret cfg) principal
-                (:err msg)
-                  ctx-internal-error ctx $ str "|JWT signing error: " msg
-                (:ok jwt)
-                  match
+              let?
+                  jwt $ map-err->api-error
+                    sign-jwt-hs256 (:jwt-secret cfg) principal
+                    fn (msg)
+                      fn-type $ Fn String $ -> ApiError
+                      internal-error $ str "|JWT signing error: " msg
+                  sealed-sid $ map-err->api-error
                     seal-session (:session-key cfg) (:cookie-name cfg) principal
-                    (:err msg)
-                      ctx-internal-error ctx $ str "|session seal error: " msg
-                    (:ok sealed-sid)
-                      let
-                          cookie-hdr $ set-cookie-header (:cookie-name cfg) sealed-sid $ session-cookie-spec cfg
-                          payload $ JsonValue :object $ {}
-                            |ok $ JsonValue :bool true
-                            |token $ JsonValue :string jwt
-                            |user $ user->public-json user
-                        with-header (json-response status payload) (:name cookie-hdr) (:value cookie-hdr)
-          :schema $ quote $ Fn AppConfig WebContext UInt16 UserRecord (-> HttpResponse) (:features :io)
+                    fn (msg)
+                      fn-type $ Fn String $ -> ApiError
+                      internal-error $ str "|session seal error: " msg
+                let
+                    cookie-hdr $ set-cookie-header (:cookie-name cfg) sealed-sid $ session-cookie-spec cfg
+                    payload $ JsonValue :object $ {}
+                      |ok $ JsonValue :bool true
+                      |token $ JsonValue :string jwt
+                      |user $ user->public-json user
+                  Result :ok $ with-header (json-response status payload) (:name cookie-hdr) (:value cookie-hdr)
+          :schema $ quote $ Fn AppConfig WebContext UInt16 UserRecord
+            -> $ Result HttpResponse ApiError
+            :features :io
         'make-create-emotion-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-create-emotion-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match
-                    read-json-body (:request ctx) 32768
-                    (:err api-err)
-                      error-response $ with-error-request-id api-err $ :request-id ctx
-                    (:ok doc)
-                      match (expect-json-object doc)
-                        (:err msg) (ctx-bad-request ctx msg)
-                        (:ok obj)
-                          match (json-req-string obj |name)
-                            (:err msg) (ctx-bad-request ctx msg)
-                            (:ok raw-name)
-                              match (validate-emotion-name raw-name)
-                                (:err msg) (ctx-bad-request ctx msg)
-                                (:ok name)
-                                  match (json-req-int obj |score)
-                                    (:err msg) (ctx-bad-request ctx msg)
-                                    (:ok raw-score)
-                                      match (validate-score raw-score)
-                                        (:err msg) (ctx-bad-request ctx msg)
-                                        (:ok score)
-                                          match (json-opt-string obj |color)
-                                            (:err msg) (ctx-bad-request ctx msg)
-                                            (:ok color-opt)
-                                              match (json-opt-string obj |note)
-                                                (:err msg) (ctx-bad-request ctx msg)
-                                                (:ok note-opt)
-                                                  let
-                                                      color $ validate-color $ .unwrap-or color-opt |#64748b
-                                                      note $ .unwrap-or note-opt |
-                                                    match
-                                                      db-create-emotion backend (:request-id ctx) (:subject principal) name score color note $ now-epoch-ms
-                                                      (:err err)
-                                                        error-response $ unid-error->api-error err $ :request-id ctx
-                                                      (:ok saved)
-                                                        created-json $ JsonValue :object $ {}
-                                                          |ok $ JsonValue :bool true
-                                                          |emotion $ emotion->json saved
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  doc $ read-json-body (:request ctx) 32768
+                  obj $ require-json-object doc
+                  raw-name $ json-req-str obj |name
+                  name $ or-bad-request $ validate-emotion-name raw-name
+                  raw-score $ json-req-int obj |score
+                  score $ or-bad-request $ validate-score raw-score
+                  raw-color $ json-opt-str obj |color |#64748b
+                  note $ json-opt-str obj |note |
+                let
+                    color $ validate-color raw-color
+                  let?
+                      saved $ unid-res (:request-id ctx)
+                        db-create-emotion backend (:request-id ctx) (:subject principal) name score color note $ now-epoch-ms
+                    Result :ok $ created-json $ JsonValue :object
+                      {}
+                        |ok $ JsonValue :bool true
+                        |emotion $ emotion->json saved
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-create-mood-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-create-mood-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match
-                    read-json-body (:request ctx) 32768
-                    (:err api-err)
-                      error-response $ with-error-request-id api-err $ :request-id ctx
-                    (:ok doc)
-                      match (expect-json-object doc)
-                        (:err msg) (ctx-bad-request ctx msg)
-                        (:ok obj)
-                          match (json-req-int obj |emotion_id)
-                            (:err msg) (ctx-bad-request ctx msg)
-                            (:ok eid)
-                              match (json-opt-string obj |note)
-                                (:err msg) (ctx-bad-request ctx msg)
-                                (:ok note-opt)
-                                  match (json-opt-int obj |logged_at_ms)
-                                    (:err msg) (ctx-bad-request ctx msg)
-                                    (:ok ts-opt)
-                                      match
-                                        db-find-owner-emotion backend (:request-id ctx) eid $ :subject principal
-                                        (:err err)
-                                          error-response $ unid-error->api-error err $ :request-id ctx
-                                        (:ok em-opt)
-                                          match em-opt
-                                            (:none) (ctx-not-found ctx "|emotion not found")
-                                            (:some em)
-                                              let
-                                                  note $ .unwrap-or note-opt |
-                                                  logged-at $ match ts-opt
-                                                    (:some t) t
-                                                    (:none) (now-epoch-ms)
-                                                match
-                                                  db-create-mood backend (:request-id ctx) (:subject principal) (:id em) (:name em) (:color em) (:score em) note logged-at
-                                                  (:err err)
-                                                    error-response $ unid-error->api-error err $ :request-id ctx
-                                                  (:ok saved)
-                                                    created-json $ JsonValue :object $ {}
-                                                      |ok $ JsonValue :bool true
-                                                      |mood $ mood->json saved
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  doc $ read-json-body (:request ctx) 32768
+                  obj $ require-json-object doc
+                  eid $ json-req-int obj |emotion_id
+                  note $ json-opt-str obj |note |
+                  logged-at $ json-opt-int obj |logged_at_ms $ now-epoch-ms
+                  em-opt $ unid-res (:request-id ctx)
+                    db-find-owner-emotion backend (:request-id ctx) eid $ :subject principal
+                  em $ or-not-found em-opt "|emotion not found"
+                  saved $ unid-res (:request-id ctx)
+                    db-create-mood backend (:request-id ctx) (:subject principal) (:id em) (:name em) (:color em) (:score em) note logged-at
+                Result :ok $ created-json $ JsonValue :object
+                  {}
+                    |ok $ JsonValue :bool true
+                    |mood $ mood->json saved
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-delete-emotion-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-delete-emotion-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match (parse-route-id ctx)
-                    (:err msg) (ctx-bad-request ctx msg)
-                    (:ok eid)
-                      match
-                        db-delete-emotion backend (:request-id ctx) eid $ :subject principal
-                        (:err err)
-                          error-response $ unid-error->api-error err $ :request-id ctx
-                        (:ok deleted?)
-                          if deleted?
-                            ok-json $ JsonValue :object $ {}
-                              |ok $ JsonValue :bool true
-                              |deleted_id $ JsonValue :number eid
-                            ctx-not-found ctx "|emotion not found"
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  eid $ or-bad-request $ parse-route-id ctx
+                  deleted? $ unid-res (:request-id ctx)
+                    db-delete-emotion backend (:request-id ctx) eid $ :subject principal
+                if deleted?
+                  Result :ok $ ok-json $ JsonValue :object
+                    {}
+                      |ok $ JsonValue :bool true
+                      |deleted_id $ JsonValue :number eid
+                  Result :err $ not-found "|emotion not found"
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-delete-mood-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-delete-mood-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match (parse-route-id ctx)
-                    (:err msg) (ctx-bad-request ctx msg)
-                    (:ok mid)
-                      match
-                        db-delete-mood backend (:request-id ctx) mid $ :subject principal
-                        (:err err)
-                          error-response $ unid-error->api-error err $ :request-id ctx
-                        (:ok deleted?)
-                          if deleted?
-                            ok-json $ JsonValue :object $ {}
-                              |ok $ JsonValue :bool true
-                              |deleted_id $ JsonValue :number mid
-                            ctx-not-found ctx "|mood not found"
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  mid $ or-bad-request $ parse-route-id ctx
+                  deleted? $ unid-res (:request-id ctx)
+                    db-delete-mood backend (:request-id ctx) mid $ :subject principal
+                if deleted?
+                  Result :ok $ ok-json $ JsonValue :object
+                    {}
+                      |ok $ JsonValue :bool true
+                      |deleted_id $ JsonValue :number mid
+                  Result :err $ not-found "|mood not found"
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-events-stream-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-events-stream-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let
+                  req-id $ :request-id ctx
+                  owner $ :subject principal
+                  extra-headers $ [] (make-header |X-Request-Id req-id) (make-header |X-Content-Type-Options |nosniff) (make-header |X-Frame-Options |DENY)
+                  write-err! $ fn (writer err)
+                    fn-type $ Fn HttpStreamWriter UnidError
+                      -> $ Result Unit String
+                      :features :io
+                    let
+                        api-err $ unid-error->api-error err req-id
+                        err-doc $ JsonValue :object $ {}
+                          |ok $ JsonValue :bool false
+                          |code $ JsonValue :string $ :code api-err
+                          |message $ JsonValue :string $ :message api-err
+                      sse-write-event! writer $ sse-named |error $ .to-json err-doc
+                or-internal-error $ sse-stream-response! extra-headers $ fn (writer)
+                  fn-type $ Fn HttpStreamWriter
+                    -> $ Result Unit String
+                    :features :io
                   let
-                      req-id $ :request-id ctx
-                      owner $ :subject principal
-                      extra-headers $ [] (make-header |X-Request-Id req-id) (make-header |X-Content-Type-Options |nosniff) (make-header |X-Frame-Options |DENY)
-                      stream-res $ sse-stream-response! extra-headers $ fn (writer)
-                        fn-type $ Fn HttpStreamWriter
-                          -> $ Result Unit String
-                          :features :io
-                        let
-                            connected-payload $ JsonValue :object $ {}
-                              |ok $ JsonValue :bool true
-                              |request_id $ JsonValue :string req-id
-                              |username $ JsonValue :string owner
-                            connected-ev $ sse-event
-                              Some $ uuid-v7!
-                              Some |connected
-                              , None $ .to-json connected-payload
-                          match (sse-write-event! writer connected-ev)
-                            (:err err) (Result :err err)
-                            (:ok _)
-                              match (db-list-emotions backend req-id owner)
-                                (:err err)
-                                  let
-                                      api-err $ unid-error->api-error err req-id
-                                      err-doc $ JsonValue :object $ {}
-                                        |ok $ JsonValue :bool false
-                                        |code $ JsonValue :string $ :code api-err
-                                        |message $ JsonValue :string $ :message api-err
-                                    sse-write-event! writer $ sse-named |error $ .to-json err-doc
-                                (:ok ems)
-                                  match (db-list-moods backend req-id owner)
-                                    (:err err)
-                                      let
-                                          api-err $ unid-error->api-error err req-id
-                                          err-doc $ JsonValue :object $ {}
-                                            |ok $ JsonValue :bool false
-                                            |code $ JsonValue :string $ :code api-err
-                                            |message $ JsonValue :string $ :message api-err
-                                        sse-write-event! writer $ sse-named |error $ .to-json err-doc
-                                    (:ok ms)
-                                      let
-                                          snap-doc $ JsonValue :object $ {}
-                                            |ok $ JsonValue :bool true
-                                            |username $ JsonValue :string owner
-                                            |emotions $ JsonValue :array $ .map ems emotion->json
-                                            |moods $ JsonValue :array $ .map ms mood->json
-                                          snap-ev $ sse-event
-                                            Some $ uuid-v7!
-                                            Some |snapshot
-                                            , None $ .to-json snap-doc
-                                        sse-write-event! writer snap-ev
-                    match stream-res
-                      (:ok resp) resp
-                      (:err msg) (ctx-internal-error ctx msg)
+                      connected-payload $ JsonValue :object $ {}
+                        |ok $ JsonValue :bool true
+                        |request_id $ JsonValue :string req-id
+                        |username $ JsonValue :string owner
+                      connected-ev $ sse-event
+                        Some $ uuid-v7!
+                        Some |connected
+                        , None $ .to-json connected-payload
+                    let?
+                        _ $ sse-write-event! writer connected-ev
+                      match (db-list-emotions backend req-id owner)
+                        (:err err) (write-err! writer err)
+                        (:ok ems)
+                          match (db-list-moods backend req-id owner)
+                            (:err err) (write-err! writer err)
+                            (:ok ms)
+                              let
+                                  snap-doc $ JsonValue :object $ {}
+                                    |ok $ JsonValue :bool true
+                                    |username $ JsonValue :string owner
+                                    |emotions $ JsonValue :array $ .map ems emotion->json
+                                    |moods $ JsonValue :array $ .map ms mood->json
+                                  snap-ev $ sse-event
+                                    Some $ uuid-v7!
+                                    Some |snapshot
+                                    , None $ .to-json snap-doc
+                                sse-write-event! writer snap-ev
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-health-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-health-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (db-health backend)
-                (:err err)
-                  error-response $ unid-error->api-error err $ :request-id ctx
-                (:ok st)
-                  ok-json $ JsonValue :object $ {}
+            result-handler $ fn (ctx)
+              fn-type $ Fn WebContext
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  st $ unid-res (:request-id ctx) (db-health backend)
+                Result :ok $ ok-json $ JsonValue :object
+                  {}
                     |ok $ JsonValue :bool $ :ok st
                     |service $ JsonValue :string |pumila
                     |db $ JsonValue :object $ {}
@@ -4832,79 +4707,61 @@
           :code $ quote $ defn make-list-emotions-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  ems $ unid-res (:request-id ctx)
                     db-list-emotions backend (:request-id ctx) (:subject principal)
-                    (:err err)
-                      error-response $ unid-error->api-error err $ :request-id ctx
-                    (:ok ems)
-                      ok-json $ JsonValue :object $ {}
-                        |ok $ JsonValue :bool true
-                        |emotions $ JsonValue :array $ .map ems emotion->json
+                Result :ok $ ok-json $ JsonValue :object
+                  {}
+                    |ok $ JsonValue :bool true
+                    |emotions $ JsonValue :array $ .map ems emotion->json
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-list-moods-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-list-moods-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  ms $ unid-res (:request-id ctx)
                     db-list-moods backend (:request-id ctx) (:subject principal)
-                    (:err err)
-                      error-response $ unid-error->api-error err $ :request-id ctx
-                    (:ok ms)
-                      ok-json $ JsonValue :object $ {}
-                        |ok $ JsonValue :bool true
-                        |moods $ JsonValue :array $ .map ms mood->json
+                Result :ok $ ok-json $ JsonValue :object
+                  {}
+                    |ok $ JsonValue :bool true
+                    |moods $ JsonValue :array $ .map ms mood->json
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-login-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-login-handler (cfg backend)
             fn-type $ Fn AppConfig UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match
-                read-json-body (:request ctx) 16384
-                (:err api-err)
-                  error-response $ with-error-request-id api-err $ :request-id ctx
-                (:ok doc)
-                  match (expect-json-object doc)
-                    (:err msg) (ctx-bad-request ctx msg)
-                    (:ok obj)
-                      match (json-req-string obj |username)
-                        (:err msg) (ctx-bad-request ctx msg)
-                        (:ok raw-username)
-                          match (normalize-username raw-username)
-                            (:err msg) (ctx-bad-request ctx msg)
-                            (:ok username)
-                              match (json-req-string obj |password)
-                                (:err msg) (ctx-bad-request ctx msg)
-                                (:ok password)
-                                  match
-                                    db-find-user-by-username backend (:request-id ctx) username
-                                    (:err err)
-                                      error-response $ unid-error->api-error err $ :request-id ctx
-                                    (:ok user-opt)
-                                      match user-opt
-                                        (:none) (ctx-unauthorized ctx "|invalid username or password")
-                                        (:some user)
-                                          match
-                                            verify-password password $ :password-hash user
-                                            (:err msg)
-                                              ctx-internal-error ctx $ str "|password verification error: " msg
-                                            (:ok valid?)
-                                              if valid?
-                                                issue-auth-response cfg ctx (assert-type 200 UInt16) user
-                                                ctx-unauthorized ctx "|invalid username or password"
+            result-handler $ fn (ctx)
+              fn-type $ Fn WebContext
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  doc $ read-json-body (:request ctx) 16384
+                  obj $ require-json-object doc
+                  raw-username $ json-req-str obj |username
+                  username $ or-bad-request $ normalize-username raw-username
+                  password $ json-req-str obj |password
+                  user-opt $ unid-res (:request-id ctx)
+                    db-find-user-by-username backend (:request-id ctx) username
+                  user $ option-or-err user-opt $ unauthorized "|invalid username or password"
+                  valid? $ map-err->api-error
+                    verify-password password $ :password-hash user
+                    fn (msg)
+                      fn-type $ Fn String $ -> ApiError
+                      internal-error $ str "|password verification error: " msg
+                  _ $ if valid? (Result :ok &unit)
+                    Result :err $ unauthorized "|invalid username or password"
+                issue-auth-response cfg ctx (assert-type 200 UInt16) user
           :schema $ quote $ Fn AppConfig UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-logout-handler $ %{} 'CodeEntry
@@ -4925,153 +4782,103 @@
           :code $ quote $ defn make-me-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  user-opt $ unid-res (:request-id ctx)
                     db-find-user-by-username backend (:request-id ctx) (:subject principal)
-                    (:err err)
-                      error-response $ unid-error->api-error err $ :request-id ctx
-                    (:ok user-opt)
-                      match user-opt
-                        (:none) (ctx-unauthorized ctx "|user not found")
-                        (:some user)
-                          ok-json $ JsonValue :object $ {}
-                            |ok $ JsonValue :bool true
-                            |user $ user->public-json user
+                  user $ option-or-err user-opt $ unauthorized "|user not found"
+                Result :ok $ ok-json $ JsonValue :object
+                  {}
+                    |ok $ JsonValue :bool true
+                    |user $ user->public-json user
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-register-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-register-handler (cfg backend)
             fn-type $ Fn AppConfig UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:invite-code cfg)
-                (:none)
-                  ctx-forbidden ctx "|registration is closed: PUMILA_INVITE_CODE is not configured"
-                (:some expected-invite)
-                  match
-                    read-json-body (:request ctx) 16384
-                    (:err api-err)
-                      error-response $ with-error-request-id api-err $ :request-id ctx
-                    (:ok doc)
-                      match (expect-json-object doc)
-                        (:err msg) (ctx-bad-request ctx msg)
-                        (:ok obj)
-                          match (json-req-string obj |invite_code)
-                            (:err _) (ctx-forbidden ctx "|invite_code is required")
-                            (:ok provided-invite)
-                              if
-                                not $ verify-shared-secret expected-invite provided-invite
-                                ctx-forbidden ctx "|invalid invite_code"
-                                match (json-req-string obj |username)
-                                  (:err msg) (ctx-bad-request ctx msg)
-                                  (:ok raw-username)
-                                    match (normalize-username raw-username)
-                                      (:err msg) (ctx-bad-request ctx msg)
-                                      (:ok username)
-                                        match (json-req-string obj |password)
-                                          (:err msg) (ctx-bad-request ctx msg)
-                                          (:ok raw-password)
-                                            match (validate-password raw-password)
-                                              (:err msg) (ctx-bad-request ctx msg)
-                                              (:ok password)
-                                                match (json-opt-string obj |nickname)
-                                                  (:err msg) (ctx-bad-request ctx msg)
-                                                  (:ok nick-opt)
-                                                    let
-                                                        raw-nick $ .trim (.unwrap-or nick-opt |) "| "
-                                                        nickname $ if (.empty? raw-nick) username raw-nick
-                                                      match (hash-password password)
-                                                        (:err msg)
-                                                          ctx-internal-error ctx $ str "|Argon2id error: " msg
-                                                        (:ok phc)
-                                                          match
-                                                            db-insert-user-with-starters backend (:request-id ctx) username nickname phc $ now-epoch-ms
-                                                            (:err err)
-                                                              error-response $ unid-error->api-error err $ :request-id ctx
-                                                            (:ok saved-user)
-                                                              issue-auth-response cfg ctx (assert-type 201 UInt16) saved-user
+            result-handler $ fn (ctx)
+              fn-type $ Fn WebContext
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  expected-invite $ option-or-err (:invite-code cfg)
+                    forbidden "|registration is closed: PUMILA_INVITE_CODE is not configured"
+                  doc $ read-json-body (:request ctx) 16384
+                  obj $ require-json-object doc
+                  provided-invite $ map-err->api-error (json-req-str obj |invite_code)
+                    fn (_)
+                      fn-type $ Fn ApiError $ -> ApiError
+                      forbidden "|invite_code is required"
+                  _ $ if (verify-shared-secret expected-invite provided-invite) (Result :ok &unit)
+                    Result :err $ forbidden "|invalid invite_code"
+                  raw-username $ json-req-str obj |username
+                  username $ or-bad-request $ normalize-username raw-username
+                  raw-password $ json-req-str obj |password
+                  password $ or-bad-request $ validate-password raw-password
+                  raw-nick-str $ json-opt-str obj |nickname |
+                let
+                    raw-nick $ .trim raw-nick-str "| "
+                    nickname $ if (.empty? raw-nick) username raw-nick
+                  let?
+                      phc $ map-err->api-error (hash-password password)
+                        fn (msg)
+                          fn-type $ Fn String $ -> ApiError
+                          internal-error $ str "|Argon2id error: " msg
+                      saved-user $ unid-res (:request-id ctx)
+                        db-insert-user-with-starters backend (:request-id ctx) username nickname phc $ now-epoch-ms
+                    issue-auth-response cfg ctx (assert-type 201 UInt16) saved-user
           :schema $ quote $ Fn AppConfig UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-stats-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-stats-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  let
-                      req-id $ :request-id ctx
-                      owner $ :subject principal
-                    match (db-list-emotions backend req-id owner)
-                      (:err err)
-                        error-response $ unid-error->api-error err req-id
-                      (:ok ems)
-                        match (db-list-moods backend req-id owner)
-                          (:err err)
-                            error-response $ unid-error->api-error err req-id
-                          (:ok ms)
-                            ok-json $ stats->json $ compute-mood-stats ms ems (now-epoch-ms)
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let
+                  req-id $ :request-id ctx
+                  owner $ :subject principal
+                let?
+                    ems $ unid-res req-id $ db-list-emotions backend req-id owner
+                    ms $ unid-res req-id $ db-list-moods backend req-id owner
+                  Result :ok $ ok-json $ stats->json
+                    compute-mood-stats ms ems $ now-epoch-ms
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'make-update-emotion-handler $ %{} 'CodeEntry
           :code $ quote $ defn make-update-emotion-handler (backend)
             fn-type $ Fn UnidBackend $ ->
               Fn WebContext (-> HttpResponse) (:features :io)
-            fn (ctx)
-              fn-type $ Fn WebContext (-> HttpResponse) (:features :io)
-              match (:principal ctx)
-                (:none) (ctx-unauthorized ctx "|authentication required")
-                (:some principal)
-                  match (parse-route-id ctx)
-                    (:err msg) (ctx-bad-request ctx msg)
-                    (:ok eid)
-                      match
-                        read-json-body (:request ctx) 32768
-                        (:err api-err)
-                          error-response $ with-error-request-id api-err $ :request-id ctx
-                        (:ok doc)
-                          match (expect-json-object doc)
-                            (:err msg) (ctx-bad-request ctx msg)
-                            (:ok obj)
-                              match (json-req-string obj |name)
-                                (:err msg) (ctx-bad-request ctx msg)
-                                (:ok raw-name)
-                                  match (validate-emotion-name raw-name)
-                                    (:err msg) (ctx-bad-request ctx msg)
-                                    (:ok name)
-                                      match (json-req-int obj |score)
-                                        (:err msg) (ctx-bad-request ctx msg)
-                                        (:ok raw-score)
-                                          match (validate-score raw-score)
-                                            (:err msg) (ctx-bad-request ctx msg)
-                                            (:ok score)
-                                              match (json-opt-string obj |color)
-                                                (:err msg) (ctx-bad-request ctx msg)
-                                                (:ok color-opt)
-                                                  match (json-opt-string obj |note)
-                                                    (:err msg) (ctx-bad-request ctx msg)
-                                                    (:ok note-opt)
-                                                      let
-                                                          color $ validate-color $ .unwrap-or color-opt |#64748b
-                                                          note $ .unwrap-or note-opt |
-                                                        match
-                                                          db-update-emotion backend (:request-id ctx) eid (:subject principal) name score color note
-                                                          (:err err)
-                                                            error-response $ unid-error->api-error err $ :request-id ctx
-                                                          (:ok em-opt)
-                                                            match em-opt
-                                                              (:none) (ctx-not-found ctx "|emotion not found")
-                                                              (:some saved)
-                                                                ok-json $ JsonValue :object $ {}
-                                                                  |ok $ JsonValue :bool true
-                                                                  |emotion $ emotion->json saved
+            authed-handler $ fn (ctx principal)
+              fn-type $ Fn WebContext AuthPrincipal
+                -> $ Result HttpResponse ApiError
+                :features :io
+              let?
+                  eid $ or-bad-request $ parse-route-id ctx
+                  doc $ read-json-body (:request ctx) 32768
+                  obj $ require-json-object doc
+                  raw-name $ json-req-str obj |name
+                  name $ or-bad-request $ validate-emotion-name raw-name
+                  raw-score $ json-req-int obj |score
+                  score $ or-bad-request $ validate-score raw-score
+                  raw-color $ json-opt-str obj |color |#64748b
+                  note $ json-opt-str obj |note |
+                let
+                    color $ validate-color raw-color
+                  let?
+                      em-opt $ unid-res (:request-id ctx)
+                        db-update-emotion backend (:request-id ctx) eid (:subject principal) name score color note
+                      saved $ or-not-found em-opt "|emotion not found"
+                    Result :ok $ ok-json $ JsonValue :object
+                      {}
+                        |ok $ JsonValue :bool true
+                        |emotion $ emotion->json saved
           :schema $ quote $ Fn UnidBackend
             -> $ Fn WebContext (-> HttpResponse) (:features :io)
         'now-epoch-ms $ %{} 'CodeEntry
@@ -5104,17 +4911,26 @@
               not $ :dev-mode cfg
               , :same-site $ SameSite :lax
           :schema $ quote $ Fn AppConfig (-> CookieSpec)
+        'unid-res $ %{} 'CodeEntry
+          :code $ quote $ defn unid-res (req-id res)
+            map-err->api-error res $ fn (err)
+              fn-type $ Fn UnidError $ -> ApiError
+              unid-error->api-error err req-id
+          :schema $ quote $ Fn String (Result T UnidError)
+            -> $ Result T ApiError
+            :generics T
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.http $ :require
           app.wasi.config :refer $ AppConfig load-app-config
           app.wasi.db :refer $ db-create-emotion db-create-mood db-delete-emotion db-delete-mood db-find-owner-emotion db-find-user-by-username db-health db-insert-user-with-starters db-list-emotions db-list-moods db-update-emotion pumila-wasi-backend unid-error->api-error
-          app.wasi.domain :refer $ UserRecord compute-mood-stats emotion->json expect-json-object json-opt-int json-opt-string json-req-int json-req-string mood->json normalize-username stats->json user->public-json validate-color validate-emotion-name validate-password validate-score
+          app.wasi.domain :refer $ UserRecord compute-mood-stats emotion->json mood->json normalize-username stats->json user->public-json validate-color validate-emotion-name validate-password validate-score
           calcit.std.uuid :refer $ uuid-v7!
           calcit.web.auth :refer $ AuthPrincipal hash-password seal-session sign-jwt-hs256 verify-password verify-shared-secret
-          calcit.web.http :refer $ CookieSpec SameSite bad-request clear-cookie-header created-json error-response forbidden internal-error json-response make-header not-found ok-json parse-strict-int read-json-body set-cookie-header unauthorized with-error-request-id with-header
-          calcit.web.router :refer $ CorsConfig Route WebContext bearer-or-cookie-auth-middleware cors-middleware route-param security-headers-middleware serve-http wrap-routes
+          calcit.web.http :refer $ ApiError CookieSpec SameSite clear-cookie-header created-json error-response forbidden internal-error json-opt-int json-opt-str json-req-int json-req-str json-response make-header map-err->api-error not-found ok-json option-or-err or-bad-request or-internal-error or-not-found parse-strict-int read-json-body require-json-object set-cookie-header unauthorized with-header
+          calcit.web.router :refer $ CorsConfig Route WebContext authed-handler bearer-or-cookie-auth-middleware cors-middleware result-handler route-param security-headers-middleware serve-http wrap-routes
           calcit.web.sse :refer $ sse-event sse-named sse-stream-response! sse-write-event!
           unionid.client :refer $ UnidBackend
+          unionid.protocol :refer $ UnidError
     'app.wasi.web $ %{} 'FileEntry
       :defs $ {}
         '*store $ %{} 'CodeEntry
@@ -5382,37 +5198,6 @@
           respo.ffi.browser :refer $ query-selector
     'app.wasi.web-api $ %{} 'FileEntry
       :defs $ {}
-        'ApiTextReply $ %{} 'CodeEntry
-          :code $ quote $ defstruct ApiTextReply (:status Number) (:ok? Bool) (:body String)
-          :schema $ quote StructDef
-        'FetchInit $ %{} 'CodeEntry
-          :code $ quote $ defstruct FetchInit (:method String) (:headers shared/HeadersHost) (:credentials String)
-            :body $ Option String
-          :schema $ quote StructDef
-        'HeaderPair $ %{} 'CodeEntry
-          :code $ quote $ defstruct HeaderPair (:name String) (:value String)
-          :schema $ quote StructDef
-        'WebPromiseHost $ %{} 'CodeEntry
-          :code $ quote $ deftrait WebPromiseHost
-            .then! $ Fn WebPromiseHost
-              Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-              -> WebPromiseHost
-            .catch! $ Fn WebPromiseHost
-              Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-              -> WebPromiseHost
-          :ffi $ {} (:backend :js) (:kind :external-object) (:target :browser)
-            :names $ {} (:catch! |catch) (:then! |then)
-          :schema $ quote Trait
-        'apply-headers-loop! $ %{} 'CodeEntry
-          :code $ quote $ defn apply-headers-loop! (hdrs pairs idx n)
-            fn-type $ Fn shared/HeadersHost (List HeaderPair) Number Number (-> Unit) (:features :js-ffi)
-            if (>= idx n) &unit $ match (.get pairs idx)
-              (:none) &unit
-              (:some pair)
-                do
-                  hdrs .set (:name pair) (:value pair)
-                  recur hdrs pairs (+ idx 1) n
-          :schema $ quote $ Fn shared/HeadersHost (List HeaderPair) Number Number (-> Unit) (:features :js-ffi)
         'create-emotion! $ %{} 'CodeEntry
           :code $ quote $ defn create-emotion! (name score color note on-done!)
             fn-type $ Fn String Number String String
@@ -5420,33 +5205,22 @@
               -> Unit
               :features :io :js-ffi :state
             let
-                body $ .to-json $ JsonValue :object
-                  {}
-                    |name $ JsonValue :string name
-                    |score $ JsonValue :number score
-                    |color $ JsonValue :string color
-                    |note $ JsonValue :string note
-                hdrs $ [] $ HeaderPair :name |Content-Type :value |application/json
-              fetch-same-origin! |/api/emotions (shared/HttpMethod :post) hdrs (Some body)
-                fn (res)
-                  fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-                  match res
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok reply)
-                      match (parse-ok-doc reply)
-                        (:err msg)
-                          on-done! $ Result :err msg
-                        (:ok doc)
-                          match (expect-json-object doc)
-                            (:err msg)
-                              on-done! $ Result :err msg
-                            (:ok obj)
-                              match (.get obj |emotion)
-                                (:none)
-                                  on-done! $ Result :err "|missing emotion in response"
-                                (:some em-doc)
-                                  on-done! $ json->emotion em-doc
+                payload $ JsonValue :object $ {}
+                  |name $ JsonValue :string name
+                  |score $ JsonValue :number score
+                  |color $ JsonValue :string color
+                  |note $ JsonValue :string note
+              ajax/post-json! |/api/emotions payload $ fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok doc)
+                    let?
+                        obj $ expect-json-object doc
+                      match (.get obj |emotion)
+                        (:none) (Result :err "|missing emotion in response")
+                        (:some em-doc) (json->emotion em-doc)
           :schema $ quote $ Fn String Number String String
             Fn (Result EmotionRecord String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -5458,31 +5232,20 @@
               -> Unit
               :features :io :js-ffi :state
             let
-                body $ .to-json $ JsonValue :object
-                  {}
-                    |emotion_id $ JsonValue :number emotion-id
-                    |note $ JsonValue :string note
-                hdrs $ [] $ HeaderPair :name |Content-Type :value |application/json
-              fetch-same-origin! |/api/moods (shared/HttpMethod :post) hdrs (Some body)
-                fn (res)
-                  fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-                  match res
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok reply)
-                      match (parse-ok-doc reply)
-                        (:err msg)
-                          on-done! $ Result :err msg
-                        (:ok doc)
-                          match (expect-json-object doc)
-                            (:err msg)
-                              on-done! $ Result :err msg
-                            (:ok obj)
-                              match (.get obj |mood)
-                                (:none)
-                                  on-done! $ Result :err "|missing mood in response"
-                                (:some m-doc)
-                                  on-done! $ json->mood m-doc
+                payload $ JsonValue :object $ {}
+                  |emotion_id $ JsonValue :number emotion-id
+                  |note $ JsonValue :string note
+              ajax/post-json! |/api/moods payload $ fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok doc)
+                    let?
+                        obj $ expect-json-object doc
+                      match (.get obj |mood)
+                        (:none) (Result :err "|missing mood in response")
+                        (:some m-doc) (json->mood m-doc)
           :schema $ quote $ Fn Number String
             Fn (Result MoodRecord String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -5493,15 +5256,13 @@
               Fn (Result Unit String) (-> Unit) (:features :io :js-ffi :state)
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! (str |/api/emotions/ id) (shared/HttpMethod :delete) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
-                  if (:ok? reply)
-                    on-done! $ Result :ok &unit
-                    on-done! $ Result :err $ extract-api-error-message (:body reply) (:status reply)
+            ajax/delete-json! (str |/api/emotions/ id)
+              fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok _) (Result :ok &unit)
           :schema $ quote $ Fn Number
             Fn (Result Unit String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -5512,15 +5273,13 @@
               Fn (Result Unit String) (-> Unit) (:features :io :js-ffi :state)
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! (str |/api/moods/ id) (shared/HttpMethod :delete) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
-                  if (:ok? reply)
-                    on-done! $ Result :ok &unit
-                    on-done! $ Result :err $ extract-api-error-message (:body reply) (:status reply)
+            ajax/delete-json! (str |/api/moods/ id)
+              fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok _) (Result :ok &unit)
           :schema $ quote $ Fn Number
             Fn (Result Unit String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -5534,25 +5293,16 @@
                 :features :io :js-ffi :state
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! |/api/emotions (shared/HttpMethod :get) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
-                  match (parse-ok-doc reply)
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok doc)
-                      match (expect-json-object doc)
-                        (:err msg)
-                          on-done! $ Result :err msg
-                        (:ok obj)
-                          match (json-req-array obj |emotions)
-                            (:err msg)
-                              on-done! $ Result :err msg
-                            (:ok arr)
-                              on-done! $ json->emotions-loop arr 0 (.len arr) ([])
+            ajax/get-json! |/api/emotions $ fn (res)
+              fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+              on-done! $ match res
+                (:err err)
+                  Result :err $ :message err
+                (:ok doc)
+                  let?
+                      obj $ expect-json-object doc
+                      arr $ json-req-array obj |emotions
+                    json->emotions-loop arr 0 (.len arr) ([])
           :schema $ quote $ Fn
             Fn
               Result (List EmotionRecord) String
@@ -5566,17 +5316,12 @@
               Fn (Result HealthInfo String) (-> Unit) (:features :io :js-ffi :state)
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! |/health (shared/HttpMethod :get) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
-                  match (parse-ok-doc reply)
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok doc)
-                      on-done! $ json->health-info doc
+            ajax/get-json! |/health $ fn (res)
+              fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+              on-done! $ match res
+                (:err err)
+                  Result :err $ :message err
+                (:ok doc) (json->health-info doc)
           :schema $ quote $ Fn
             Fn (Result HealthInfo String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -5590,32 +5335,23 @@
                 :features :io :js-ffi :state
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! |/api/auth/me (shared/HttpMethod :get) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
+            ajax/get-json! |/api/auth/me $ fn (res)
+              fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+              on-done! $ match res
+                (:err err)
                   if
-                    = (:status reply) 401
-                    on-done! $ Result :ok None
-                    match (parse-ok-doc reply)
-                      (:err msg)
-                        on-done! $ Result :err msg
-                      (:ok doc)
-                        match (expect-json-object doc)
-                          (:err msg)
-                            on-done! $ Result :err msg
-                          (:ok obj)
-                            match (.get obj |user)
-                              (:none)
-                                on-done! $ Result :err "|missing user in /api/auth/me"
-                              (:some u-doc)
-                                match (json->auth-user u-doc)
-                                  (:err msg)
-                                    on-done! $ Result :err msg
-                                  (:ok u)
-                                    on-done! $ Result :ok $ Some u
+                    = (:status err) 401
+                    Result :ok None
+                    Result :err $ :message err
+                (:ok doc)
+                  let?
+                      obj $ expect-json-object doc
+                    match (.get obj |user)
+                      (:none) (Result :err "|missing user in /api/auth/me")
+                      (:some u-doc)
+                        let?
+                            u $ json->auth-user u-doc
+                          Result :ok $ Some u
           :schema $ quote $ Fn
             Fn
               Result (Option AuthUser) String
@@ -5632,69 +5368,21 @@
                 :features :io :js-ffi :state
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! |/api/moods (shared/HttpMethod :get) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
-                  match (parse-ok-doc reply)
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok doc)
-                      match (expect-json-object doc)
-                        (:err msg)
-                          on-done! $ Result :err msg
-                        (:ok obj)
-                          match (json-req-array obj |moods)
-                            (:err msg)
-                              on-done! $ Result :err msg
-                            (:ok arr)
-                              on-done! $ json->moods-loop arr 0 (.len arr) ([])
+            ajax/get-json! |/api/moods $ fn (res)
+              fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+              on-done! $ match res
+                (:err err)
+                  Result :err $ :message err
+                (:ok doc)
+                  let?
+                      obj $ expect-json-object doc
+                      arr $ json-req-array obj |moods
+                    json->moods-loop arr 0 (.len arr) ([])
           :schema $ quote $ Fn
             Fn
               Result (List MoodRecord) String
               -> Unit
               :features :io :js-ffi :state
-            -> Unit
-            :features :io :js-ffi :state
-        'fetch-same-origin! $ %{} 'CodeEntry
-          :code $ quote $ defn fetch-same-origin! (url method header-pairs body-opt on-done!)
-            fn-type $ Fn String shared/HttpMethod (List HeaderPair) (Option String)
-              Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              -> Unit
-              :features :io :js-ffi :state
-            let
-                hdrs $ shared/headers-create
-                _ $ apply-headers-loop! hdrs header-pairs 0 $ .len header-pairs
-                init $ to-js-dict $ FetchInit :method (shared/http-method-label method) :headers hdrs :credentials |same-origin :body body-opt
-                fail-cb! $ fn (raw-err)
-                  fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-                  on-done! $ Result :err $ :message (shared/normalize-error raw-err)
-              observe-web-promise! (js/fetch url init)
-                fn (raw-resp)
-                  fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-                  match
-                    try-js $ shared/response-host $ contract/expect-object |fetch.response raw-resp
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok resp)
-                      let
-                          status $ resp :status
-                          ok? $ resp :ok?
-                        observe-web-promise! (resp .text)
-                          fn (raw-text)
-                            fn-type $ Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-                            match
-                              try-js $ contract/expect-string |Response.text raw-text
-                              (:err msg)
-                                on-done! $ Result :err msg
-                              (:ok body-text)
-                                on-done! $ Result :ok $ ApiTextReply :status status :ok? ok? :body body-text
-                          , fail-cb!
-                , fail-cb!
-          :schema $ quote $ Fn String shared/HttpMethod (List HeaderPair) (Option String)
-            Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
             :features :io :js-ffi :state
         'fetch-stats! $ %{} 'CodeEntry
@@ -5703,49 +5391,16 @@
               Fn (Result MoodStats String) (-> Unit) (:features :io :js-ffi :state)
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! |/api/stats (shared/HttpMethod :get) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
-                  match (parse-ok-doc reply)
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok doc)
-                      on-done! $ json->stats doc
+            ajax/get-json! |/api/stats $ fn (res)
+              fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+              on-done! $ match res
+                (:err err)
+                  Result :err $ :message err
+                (:ok doc) (json->stats doc)
           :schema $ quote $ Fn
             Fn (Result MoodStats String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
             :features :io :js-ffi :state
-        'observe-web-promise! $ %{} 'CodeEntry
-          :code $ quote $ defn observe-web-promise! (raw ready! failed!)
-            fn-type $ Fn T
-              Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-              Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-              -> Unit
-              :generics T
-              :features :io :js-ffi :state
-            let
-                host $ js-cast (js/Promise.resolve raw) WebPromiseHost
-                handled $ host .then! ready!
-              handled .catch! failed!
-              , &unit
-          :schema $ quote $ Fn T
-            Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-            Fn (JsNullish JsObject) (-> Unit) (:features :io :js-ffi :state)
-            -> Unit
-            :generics T
-            :features :io :js-ffi :state
-        'parse-ok-doc $ %{} 'CodeEntry
-          :code $ quote $ defn parse-ok-doc (reply)
-            fn-type $ Fn ApiTextReply $ -> (Result JsonValue String)
-            if
-              not $ :ok? reply
-              Result :err $ extract-api-error-message (:body reply) (:status reply)
-              json:parse $ :body reply
-          :schema $ quote $ Fn ApiTextReply
-            -> $ Result JsonValue String
         'submit-auth! $ %{} 'CodeEntry
           :code $ quote $ defn submit-auth! (mode username password invite-code nickname on-done!)
             fn-type $ Fn AuthMode String String String String
@@ -5767,28 +5422,17 @@
                       |password $ JsonValue :string password
                       |invite_code $ JsonValue :string invite-code
                       |nickname $ JsonValue :string nickname
-                hdrs $ [] $ HeaderPair :name |Content-Type :value |application/json
-              fetch-same-origin! url (shared/HttpMethod :post) hdrs
-                Some $ .to-json payload
-                fn (res)
-                  fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-                  match res
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok reply)
-                      match (parse-ok-doc reply)
-                        (:err msg)
-                          on-done! $ Result :err msg
-                        (:ok doc)
-                          match (expect-json-object doc)
-                            (:err msg)
-                              on-done! $ Result :err msg
-                            (:ok obj)
-                              match (.get obj |user)
-                                (:none)
-                                  on-done! $ Result :err "|missing user in auth response"
-                                (:some u-doc)
-                                  on-done! $ json->auth-user u-doc
+              ajax/post-json! url payload $ fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok doc)
+                    let?
+                        obj $ expect-json-object doc
+                      match (.get obj |user)
+                        (:none) (Result :err "|missing user in auth response")
+                        (:some u-doc) (json->auth-user u-doc)
           :schema $ quote $ Fn AuthMode String String String String
             Fn (Result AuthUser String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -5799,15 +5443,14 @@
               Fn (Result Unit String) (-> Unit) (:features :io :js-ffi :state)
               -> Unit
               :features :io :js-ffi :state
-            fetch-same-origin! |/api/auth/logout (shared/HttpMethod :post) ([]) None $ fn (res)
-              fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-              match res
-                (:err msg)
-                  on-done! $ Result :err msg
-                (:ok reply)
-                  if (:ok? reply)
-                    on-done! $ Result :ok &unit
-                    on-done! $ Result :err $ extract-api-error-message (:body reply) (:status reply)
+            ajax/post-json! |/api/auth/logout
+              JsonValue :object $ {}
+              fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok _) (Result :ok &unit)
           :schema $ quote $ Fn
             Fn (Result Unit String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -5819,40 +5462,29 @@
               -> Unit
               :features :io :js-ffi :state
             let
-                body $ .to-json $ JsonValue :object
-                  {}
-                    |name $ JsonValue :string name
-                    |score $ JsonValue :number score
-                    |color $ JsonValue :string color
-                    |note $ JsonValue :string note
-                hdrs $ [] $ HeaderPair :name |Content-Type :value |application/json
-              fetch-same-origin! (str |/api/emotions/ id) (shared/HttpMethod :put) hdrs (Some body)
-                fn (res)
-                  fn-type $ Fn (Result ApiTextReply String) (-> Unit) (:features :io :js-ffi :state)
-                  match res
-                    (:err msg)
-                      on-done! $ Result :err msg
-                    (:ok reply)
-                      match (parse-ok-doc reply)
-                        (:err msg)
-                          on-done! $ Result :err msg
-                        (:ok doc)
-                          match (expect-json-object doc)
-                            (:err msg)
-                              on-done! $ Result :err msg
-                            (:ok obj)
-                              match (.get obj |emotion)
-                                (:none)
-                                  on-done! $ Result :err "|missing emotion in response"
-                                (:some em-doc)
-                                  on-done! $ json->emotion em-doc
+                payload $ JsonValue :object $ {}
+                  |name $ JsonValue :string name
+                  |score $ JsonValue :number score
+                  |color $ JsonValue :string color
+                  |note $ JsonValue :string note
+              ajax/put-json! (str |/api/emotions/ id) payload $ fn (res)
+                fn-type $ Fn (Result JsonValue ajax/AjaxError) (-> Unit) (:features :io :js-ffi :state)
+                on-done! $ match res
+                  (:err err)
+                    Result :err $ :message err
+                  (:ok doc)
+                    let?
+                        obj $ expect-json-object doc
+                      match (.get obj |emotion)
+                        (:none) (Result :err "|missing emotion in response")
+                        (:some em-doc) (json->emotion em-doc)
           :schema $ quote $ Fn Number String Number String String
             Fn (Result EmotionRecord String) (-> Unit) (:features :io :js-ffi :state)
             -> Unit
             :features :io :js-ffi :state
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns app.wasi.web-api $ :require (js-ffi.contract :as contract) (js-ffi.shared :as shared)
-          app.wasi.domain :refer $ AuthUser EmotionRecord HealthInfo MoodRecord MoodStats expect-json-object extract-api-error-message json->auth-user json->emotion json->emotions-loop json->health-info json->mood json->moods-loop json->stats json-req-array
+        quote $ ns app.wasi.web-api $ :require (js-ffi.ajax :as ajax)
+          app.wasi.domain :refer $ AuthUser EmotionRecord HealthInfo MoodRecord MoodStats expect-json-object json->auth-user json->emotion json->emotions-loop json->health-info json->mood json->moods-loop json->stats json-req-array
           app.wasi.web-types :refer $ AuthMode
     'app.wasi.web-types $ %{} 'FileEntry
       :defs $ {}
