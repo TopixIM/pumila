@@ -54,7 +54,7 @@ jobs:
           calcit calcit.cirru edit transaction --code '[["edit","format"]]' --dry-run --format json | jq -e '.changed == false'
           calcit calcit.cirru --entry http --check-only
           calcit calcit.cirru --entry web --check-only
-          calcit calcit.cirru --entry http test --require-match
+          calcit calcit.cirru --entry http test app.wasi.config/build-app-config --require-match
 
       - name: Build Vite frontend with COS CDN base URL
         id: asset-path
