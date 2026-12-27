@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="pumila-bg" x1="12%" y1="6%" x2="88%" y2="94%">
+      <stop offset="0%" stop-color="#7FD0FA" />
+      <stop offset="52%" stop-color="#4FA9EA" />
+      <stop offset="100%" stop-color="#2779C9" />
+    </linearGradient>
+    <radialGradient id="pumila-glow" cx="30%" cy="22%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.34" />
+      <stop offset="60%" stop-color="#FFFFFF" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="pumila-tongue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFB7A3" />
+      <stop offset="100%" stop-color="#FF8A75" />
+    </linearGradient>
+    <filter id="pumila-shadow" x="-12%" y="-12%" width="124%" height="128%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#144D85" flood-opacity="0.22" />
+    </filter>
+  </defs>
+
+  <!-- Soft Squircle App Icon Tile -->
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#pumila-bg)" />
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#pumila-glow)" />
+  <rect x="24" y="24" width="464" height="464" rx="108" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="3" />
+
+  <!-- Subtle Frosted Circle Ring (homage to original Pumila circle) -->
+  <circle cx="256" cy="256" r="184" fill="#FFFFFF" fill-opacity="0.11" stroke="#FFFFFF" stroke-opacity="0.46" stroke-width="14" />
+
+  <!-- Playful :P Emblem (optically centered) -->
+  <g filter="url(#pumila-shadow)">
+    <!-- Two friendly eyes (colon :) -->
+    <circle cx="164" cy="204" r="24" fill="#FFFFFF" />
+    <circle cx="164" cy="308" r="24" fill="#FFFFFF" />
+
+    <!-- Playful coral-peach tongue fill inside the P bowl -->
+    <path d="M250 152 H304 C350 152 380 182 380 224 C380 266 350 296 304 296 H250 Z" fill="url(#pumila-tongue)" />
+
+    <!-- Bold geometric rounded P -->
+    <path
+      d="M246 370 V152 H304 C350 152 380 182 380 224 C380 266 350 296 304 296 H246"
+      fill="none"
+      stroke="#FFFFFF"
+      stroke-width="34"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>

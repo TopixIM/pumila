@@ -3,32 +3,36 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f6f8f7" />
+  <meta name="theme-color" content="#f3f7fb" />
   <title>Pumila · 情绪与状态手账</title>
-  <link href="https://cdn-tc.tiye.me/logo/pumila.png" rel="icon" type="image/png" />
+  <link href="./pumila-icon.svg" rel="icon" type="image/svg+xml" />
+  <link href="./pumila-icon.png" rel="icon" type="image/png" />
+  <link href="./pumila-icon.png" rel="apple-touch-icon" />
   <style>
     :root {
-      /* Material Design 3 — Calm Botanical Sage-Teal Tonal Palette */
-      --md-surface: #f5f7f6;
+      /* Material Design 3 — Pumila Sky-Cerulean & Soft Peach Tonal Palette */
+      --md-surface: #f3f7fb;
       --md-surface-container-low: #ffffff;
-      --md-surface-container: #edf1ef;
-      --md-surface-container-high: #e4eae7;
-      --md-outline-variant: rgba(25, 28, 27, 0.08);
-      --md-outline: rgba(25, 28, 27, 0.18);
-      --md-on-surface: #191c1b;
-      --md-on-surface-variant: #525f5c;
-      --md-primary: #2b6b62;
-      --md-primary-hover: #21574f;
+      --md-surface-container: #eaf2f9;
+      --md-surface-container-high: #dde9f4;
+      --md-outline-variant: rgba(24, 52, 82, 0.08);
+      --md-outline: rgba(24, 52, 82, 0.18);
+      --md-on-surface: #16222f;
+      --md-on-surface-variant: #516478;
+      --md-primary: #2c86d4;
+      --md-primary-hover: #2171b8;
       --md-on-primary: #ffffff;
-      --md-primary-container: #d3ede7;
-      --md-on-primary-container: #0e3d36;
-      --md-danger: #ba1a1a;
+      --md-primary-container: #d8eefc;
+      --md-on-primary-container: #0c3c66;
+      --md-accent-peach: #ff9480;
+      --md-accent-peach-soft: #fff0ec;
+      --md-danger: #c62828;
       --md-danger-container: #ffdad6;
       --md-ok: #1b6d3c;
       --md-ok-container: #dcf5e5;
-      --md-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 3px 10px rgba(15, 23, 42, 0.04);
-      --md-shadow-2: 0 2px 6px rgba(15, 23, 42, 0.06), 0 8px 20px rgba(15, 23, 42, 0.05);
-      --radius-lg: 22px;
+      --md-shadow-1: 0 1px 2px rgba(22, 54, 92, 0.04), 0 4px 14px rgba(22, 54, 92, 0.05);
+      --md-shadow-2: 0 3px 10px rgba(22, 54, 92, 0.07), 0 12px 28px rgba(22, 54, 92, 0.06);
+      --radius-lg: 24px;
       --radius-md: 16px;
       --radius-sm: 12px;
       --radius-pill: 999px;
@@ -39,7 +43,10 @@
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Inter, Roboto, sans-serif;
-      background: var(--md-surface);
+      background:
+        radial-gradient(circle at 10% 0%, rgba(127, 208, 250, 0.22), transparent 42%),
+        radial-gradient(circle at 92% 6%, rgba(255, 166, 146, 0.13), transparent 34%),
+        var(--md-surface);
       color: var(--md-on-surface);
       line-height: 1.55;
       min-height: 100vh;
@@ -77,23 +84,35 @@
       align-items: center;
       gap: 11px;
     }
-    .brand-dot {
-      width: 34px;
-      height: 34px;
-      border-radius: 12px;
-      background: linear-gradient(135deg, #2b6b62 0%, #4e9a8e 100%);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      box-shadow: 0 2px 6px rgba(43, 107, 98, 0.24);
+    .brand-logo,
+    .auth-logo {
+      display: inline-block;
       flex-shrink: 0;
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: contain;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='12%25' y1='6%25' x2='88%25' y2='94%25'%3E%3Cstop offset='0%25' stop-color='%237FD0FA'/%3E%3Cstop offset='52%25' stop-color='%234FA9EA'/%3E%3Cstop offset='100%25' stop-color='%232779C9'/%3E%3C/linearGradient%3E%3ClinearGradient id='t' x1='0%25' y1='0%25' x2='100%25' y2='100%25'%3E%3Cstop offset='0%25' stop-color='%23FFB7A3'/%3E%3Cstop offset='100%25' stop-color='%23FF8A75'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='16' y='16' width='480' height='480' rx='116' fill='url(%23bg)'/%3E%3Ccircle cx='256' cy='256' r='184' fill='%23FFF' fill-opacity='0.12' stroke='%23FFF' stroke-opacity='0.48' stroke-width='14'/%3E%3Ccircle cx='164' cy='204' r='24' fill='%23FFF'/%3E%3Ccircle cx='164' cy='308' r='24' fill='%23FFF'/%3E%3Cpath d='M250 152 H304 C350 152 380 182 380 224 C380 266 350 296 304 296 H250 Z' fill='url(%23t)'/%3E%3Cpath d='M246 370 V152 H304 C350 152 380 182 380 224 C380 266 350 296 304 296 H246' fill='none' stroke='%23FFF' stroke-width='34' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     }
-    .brand-dot::after {
-      content: "";
-      width: 12px;
-      height: 12px;
-      border-radius: 999px;
-      background: #e6f6f2;
+    .brand-logo {
+      width: 38px;
+      height: 38px;
+      border-radius: 11px;
+      filter: drop-shadow(0 2px 6px rgba(44, 134, 212, 0.24));
+    }
+    .auth-hero {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .auth-logo {
+      width: 60px;
+      height: 60px;
+      border-radius: 16px;
+      filter: drop-shadow(0 6px 14px rgba(44, 134, 212, 0.28));
+      margin-bottom: 2px;
     }
     .brand-title {
       font-size: 17px;
@@ -293,7 +312,7 @@
     .journal-textarea:focus {
       background: #ffffff;
       border-color: var(--md-primary);
-      box-shadow: 0 0 0 3px rgba(43, 107, 98, 0.14);
+      box-shadow: 0 0 0 3px rgba(44, 134, 212, 0.16);
     }
 
     /* M3 Filled, Tonal & Outlined Buttons */
@@ -315,7 +334,7 @@
       background: var(--md-primary);
       border-color: transparent;
       color: var(--md-on-primary);
-      box-shadow: 0 2px 8px rgba(43, 107, 98, 0.24);
+      box-shadow: 0 3px 10px rgba(44, 134, 212, 0.28);
     }
     .btn-primary:hover:not(:disabled) { background: var(--md-primary-hover); }
     .btn-danger {
@@ -378,7 +397,7 @@
     .emotion-tile-active {
       border-color: var(--md-primary);
       background: var(--md-primary-container);
-      box-shadow: 0 2px 8px rgba(43, 107, 98, 0.15);
+      box-shadow: 0 2px 10px rgba(44, 134, 212, 0.16);
     }
     .emotion-head {
       display: flex;
@@ -485,7 +504,7 @@
     .chip-active {
       background: var(--md-primary-container);
       color: var(--md-on-primary-container);
-      border-color: rgba(43, 107, 98, 0.28);
+      border-color: rgba(44, 134, 212, 0.28);
     }
 
     /* Color Swatches */

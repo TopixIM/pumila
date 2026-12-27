@@ -5844,6 +5844,9 @@
                 {} $ :class-name |auth-wrap
                 div
                   {} $ :class-name |card
+                  div
+                    {} $ :class-name |auth-hero
+                    span $ {} $ :class-name |auth-logo
                   div $ {} (:class-name |card-title) (:inner-text "|Pumila · 个人情绪手账")
                   div $ {} (:class-name |card-sub) (:inner-text "|随时记下当下状态与时间戳 · 私密隔离 · 邀请码注册")
                   div
@@ -6181,7 +6184,7 @@
                 {} $ :class-name |topbar
                 div
                   {} $ :class-name |brand
-                  span $ {} $ :class-name |brand-dot
+                  span $ {} $ :class-name |brand-logo
                   div ({})
                     div $ {} (:class-name |brand-title) (:inner-text |Pumila)
                     div $ {} (:class-name |brand-sub) (:inner-text "|随手情绪手账")

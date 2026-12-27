@@ -1,15 +1,21 @@
 {
   "short_name": "Pumila",
-  "name": "Pumila",
+  "name": "Pumila · 情绪与状态手账",
   "icons": [
     {
-      "src": "http://cdn-tc.tiye.me/logo/pumila.png",
-      "sizes": "172x172"
+      "src": "./pumila-icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "./pumila-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
     }
   ],
   "start_url": "index.html",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#ffffff",
-  "theme_color": "#6EBAEE"
+  "background_color": "#f3f7fb",
+  "theme_color": "#4FA9EA"
 }
