@@ -6326,12 +6326,12 @@
                     span $ {} (:class-name |card-sub)
                       :inner-text $ str "|共 " (.len shown) "| 条"
                   keyed->
-                    div $ {} $ :class-name |row-wrap
+                    {} $ :class-name |row-wrap
                     , chips
                 if (.empty? shown)
                   div $ {} (:class-name "|card empty-state") (:inner-text "|暂无匹配的心情记录")
                   keyed->
-                    div $ {} $ :class-name |mood-list
+                    {} $ :class-name |mood-list
                     build-mood-cards-loop shown (:busy? store) true 0 (.len shown) ([])
           :schema $ quote $ Fn AppStore (-> Element)
         'comp-log-tab $ %{} 'CodeEntry
@@ -6352,7 +6352,7 @@
                   if (.empty? emotions)
                     div $ {} (:class-name |empty-state) (:inner-text "|还没有情绪标签，请先前往「标签」创建")
                     keyed->
-                      div $ {} $ :class-name |emotion-grid
+                      {} $ :class-name |emotion-grid
                       build-emotion-tiles-loop emotions (:selected-emotion-id store) 0 (.len emotions) ([])
                   div
                     {} $ :class-name |field
@@ -6379,7 +6379,7 @@
                   if (= latest-count 0)
                     div $ {} (:class-name |empty-state) (:inner-text "|还没有心情打卡记录")
                     keyed->
-                      div $ {} $ :class-name |mood-list
+                      {} $ :class-name |mood-list
                       build-mood-cards-loop moods (:busy? store) false 0 latest-count $ []
           :schema $ quote $ Fn AppStore (-> Element) (:features :js-ffi)
         'comp-mobile-tabbar $ %{} 'CodeEntry
@@ -6460,7 +6460,7 @@
                       if (.empty? by-em)
                         div $ {} (:class-name |empty-state) (:inner-text "|暂无情绪分布数据")
                         keyed->
-                          div $ {} $ :class-name |bar-list
+                          {} $ :class-name |bar-list
                           build-bar-rows-loop by-em max-c 0 (.len by-em) ([])
           :schema $ quote $ Fn AppStore (-> Element)
         'comp-tags-tab $ %{} 'CodeEntry
@@ -6489,13 +6489,13 @@
                     {} $ :class-name |field
                     span $ {} (:class-name |field-label) (:inner-text "|颜色")
                     keyed->
-                      div $ {} $ :class-name |swatch-row
+                      {} $ :class-name |swatch-row
                       build-swatches-loop color-palette (:tag-color-draft store) 0 (.len color-palette) ([])
                   div
                     {} $ :class-name |field
                     span $ {} (:class-name |field-label) (:inner-text "|分值 (-5 到 +5)")
                     keyed->
-                      div $ {} $ :class-name |row-wrap
+                      {} $ :class-name |row-wrap
                       build-score-chips-loop score-options (:tag-score-draft store) 0 (.len score-options) ([])
                   div
                     {} $ :class-name |field
@@ -6525,7 +6525,7 @@
                     .empty? $ :emotions store
                     div $ {} (:class-name |empty-state) (:inner-text "|暂无情绪标签")
                     keyed->
-                      div $ {} $ :class-name |mood-list
+                      {} $ :class-name |mood-list
                       build-tag-rows-loop (:emotions store) (:busy? store) 0
                         .len $ :emotions store
                         []
