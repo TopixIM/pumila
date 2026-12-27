@@ -6212,8 +6212,8 @@
                 {} $ :class-name |auth-wrap
                 div
                   {} $ :class-name |card
-                  div $ {} (:class-name |card-title) (:inner-text "|Pumila 个人情绪记录")
-                  div $ {} (:class-name |card-sub) (:inner-text "|私密隔离 · 邀请码注册 · 随时记录当下心情")
+                  div $ {} (:class-name |card-title) (:inner-text "|Pumila · 个人情绪手账")
+                  div $ {} (:class-name |card-sub) (:inner-text "|随时记下当下状态与时间戳 · 私密隔离 · 邀请码注册")
                   div
                     {} $ :class-name |segmented
                     button $ {}
@@ -6322,7 +6322,7 @@
                   {} $ :class-name |card
                   div
                     {} $ :class-name |row-between
-                    div $ {} (:class-name |card-title) (:inner-text "|历史记录")
+                    div $ {} (:class-name |card-title) (:inner-text "|手账时间轴")
                     span $ {} (:class-name |card-sub)
                       :inner-text $ str "|共 " (.len shown) "| 条"
                   keyed->
@@ -6344,11 +6344,11 @@
                   > (.len moods) 5
                   , 5 $ .len moods
               div
-                {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
+                {} $ :class-name |split-desktop
                 div
                   {} $ :class-name |card
-                  div $ {} (:class-name |card-title) (:inner-text "|此刻心情")
-                  div $ {} (:class-name |card-sub) (:inner-text "|点击选择一个情绪标签，写下此刻感受")
+                  div $ {} (:class-name |card-title) (:inner-text "|记一笔此刻")
+                  div $ {} (:class-name |card-sub) (:inner-text "|选一个状态标签，随手记下当下的想法与时间戳")
                   if (.empty? emotions)
                     div $ {} (:class-name |empty-state) (:inner-text "|还没有情绪标签，请先前往「标签」创建")
                     keyed->
@@ -6356,8 +6356,8 @@
                       build-emotion-tiles-loop emotions (:selected-emotion-id store) 0 (.len emotions) ([])
                   div
                     {} $ :class-name |field
-                    span $ {} (:class-name |field-label) (:inner-text "|备注（可选）")
-                    input $ {} (:class-name |input) (:placeholder "|记录一点当下的想法...")
+                    span $ {} (:class-name |field-label) (:inner-text "|手账随记（可选）")
+                    textarea $ {} (:class-name |journal-textarea) (:placeholder "|写下此刻的想法、触发事件或状态变化...")
                       :value $ :mood-note-draft store
                       :on-input $ fn (e d!)
                         fn-type $ Fn RespoEvent
@@ -6373,7 +6373,7 @@
                   {} $ :class-name |card
                   div
                     {} $ :class-name |row-between
-                    div $ {} (:class-name |card-title) (:inner-text "|最近 5 条")
+                    div $ {} (:class-name |card-title) (:inner-text "|最近手账")
                     button $ {} (:class-name "|btn btn-sm") (:inner-text "|查看全部")
                       :on-click $ on-op $ WebOp :set-tab (TabKind :history)
                   if (= latest-count 0)
@@ -6389,36 +6389,46 @@
                 tab $ :active-tab store
               div
                 {} $ :class-name |mobile-tabbar
-                button $ {}
-                  :class-name $ if
-                    tab-eq? tab $ TabKind :log
-                    , "|tab-btn tab-btn-active" |tab-btn
-                  :inner-text "|打卡"
-                  :on-click $ on-op $ WebOp :set-tab (TabKind :log)
-                button $ {}
-                  :class-name $ if
-                    tab-eq? tab $ TabKind :history
-                    , "|tab-btn tab-btn-active" |tab-btn
-                  :inner-text "|历史"
-                  :on-click $ on-op $ WebOp :set-tab (TabKind :history)
-                button $ {}
-                  :class-name $ if
-                    tab-eq? tab $ TabKind :tags
-                    , "|tab-btn tab-btn-active" |tab-btn
-                  :inner-text "|标签"
-                  :on-click $ on-op $ WebOp :set-tab (TabKind :tags)
-                button $ {}
-                  :class-name $ if
-                    tab-eq? tab $ TabKind :stats
-                    , "|tab-btn tab-btn-active" |tab-btn
-                  :inner-text "|统计"
-                  :on-click $ on-op $ WebOp :set-tab (TabKind :stats)
-                button $ {}
-                  :class-name $ if
-                    tab-eq? tab $ TabKind :account
-                    , "|tab-btn tab-btn-active" |tab-btn
-                  :inner-text "|账号"
-                  :on-click $ on-op $ WebOp :set-tab (TabKind :account)
+                button
+                  {}
+                    :class-name $ if
+                      tab-eq? tab $ TabKind :log
+                      , "|tab-btn tab-btn-active" |tab-btn
+                    :on-click $ on-op $ WebOp :set-tab (TabKind :log)
+                  span $ {} (:class-name |tab-indicator) (:inner-text "|✎")
+                  span $ {} $ :inner-text "|手账"
+                button
+                  {}
+                    :class-name $ if
+                      tab-eq? tab $ TabKind :history
+                      , "|tab-btn tab-btn-active" |tab-btn
+                    :on-click $ on-op $ WebOp :set-tab (TabKind :history)
+                  span $ {} (:class-name |tab-indicator) (:inner-text "|☰")
+                  span $ {} $ :inner-text "|时间轴"
+                button
+                  {}
+                    :class-name $ if
+                      tab-eq? tab $ TabKind :tags
+                      , "|tab-btn tab-btn-active" |tab-btn
+                    :on-click $ on-op $ WebOp :set-tab (TabKind :tags)
+                  span $ {} (:class-name |tab-indicator) (:inner-text "|◈")
+                  span $ {} $ :inner-text "|标签"
+                button
+                  {}
+                    :class-name $ if
+                      tab-eq? tab $ TabKind :stats
+                      , "|tab-btn tab-btn-active" |tab-btn
+                    :on-click $ on-op $ WebOp :set-tab (TabKind :stats)
+                  span $ {} (:class-name |tab-indicator) (:inner-text "|◔")
+                  span $ {} $ :inner-text "|洞察"
+                button
+                  {}
+                    :class-name $ if
+                      tab-eq? tab $ TabKind :account
+                      , "|tab-btn tab-btn-active" |tab-btn
+                    :on-click $ on-op $ WebOp :set-tab (TabKind :account)
+                  span $ {} (:class-name |tab-indicator) (:inner-text "|○")
+                  span $ {} $ :inner-text "|我的"
           :schema $ quote $ Fn AppStore (-> Element)
         'comp-stats-tab $ %{} 'CodeEntry
           :code $ quote $ defn comp-stats-tab (store)
@@ -6436,12 +6446,12 @@
                       {} $ :class-name |kpi-grid
                       div
                         {} $ :class-name |kpi-card
-                        span $ {} (:class-name |kpi-label) (:inner-text "|总记录")
+                        span $ {} (:class-name |kpi-label) (:inner-text "|总手账")
                         span $ {} (:class-name |kpi-value)
                           :inner-text $ str $ :total-count st
                       div
                         {} $ :class-name |kpi-card
-                        span $ {} (:class-name |kpi-label) (:inner-text "|平均分")
+                        span $ {} (:class-name |kpi-label) (:inner-text "|平均心境")
                         span $ {} (:class-name |kpi-value)
                           :inner-text $ str $ :avg-score st
                       div
@@ -6456,7 +6466,7 @@
                           :inner-text $ str $ :last-30d-count st
                     div
                       {} $ :class-name |card
-                      div $ {} (:class-name |card-title) (:inner-text "|各情绪分布")
+                      div $ {} (:class-name |card-title) (:inner-text "|各状态标签分布")
                       if (.empty? by-em)
                         div $ {} (:class-name |empty-state) (:inner-text "|暂无情绪分布数据")
                         keyed->
@@ -6469,7 +6479,7 @@
             let
                 editing? $ .some? $ :editing-emotion-id store
               div
-                {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
+                {} $ :class-name |split-desktop
                 div
                   {} $ :class-name |card
                   div $ {} (:class-name |card-title)
@@ -6499,7 +6509,7 @@
                       build-score-chips-loop score-options (:tag-score-draft store) 0 (.len score-options) ([])
                   div
                     {} $ :class-name |field
-                    span $ {} (:class-name |field-label) (:inner-text "|说明（可选）")
+                    span $ {} (:class-name |field-label) (:inner-text "|语义说明与特征（可选）")
                     input $ {} (:class-name |input) (:placeholder "|简短描述这种情绪")
                       :value $ :tag-note-draft store
                       :on-input $ fn (e d!)
@@ -6520,7 +6530,7 @@
                       span $ {}
                 div
                   {} $ :class-name |card
-                  div $ {} (:class-name |card-title) (:inner-text "|我的情绪标签")
+                  div $ {} (:class-name |card-title) (:inner-text "|我的语义标签库")
                   if
                     .empty? $ :emotions store
                     div $ {} (:class-name |empty-state) (:inner-text "|暂无情绪标签")
@@ -6542,7 +6552,7 @@
                   span $ {} $ :class-name |brand-dot
                   div ({})
                     div $ {} (:class-name |brand-title) (:inner-text |Pumila)
-                    div $ {} (:class-name |brand-sub) (:inner-text "|个人情绪打卡")
+                    div $ {} (:class-name |brand-sub) (:inner-text "|随手情绪手账")
                 match (:user store)
                   (:none)
                     span $ {}
@@ -6553,13 +6563,13 @@
                         :class-name $ if
                           tab-eq? tab $ TabKind :log
                           , "|nav-btn nav-btn-active" |nav-btn
-                        :inner-text "|打卡"
+                        :inner-text "|手账"
                         :on-click $ on-op $ WebOp :set-tab (TabKind :log)
                       button $ {}
                         :class-name $ if
                           tab-eq? tab $ TabKind :history
                           , "|nav-btn nav-btn-active" |nav-btn
-                        :inner-text "|历史"
+                        :inner-text "|时间轴"
                         :on-click $ on-op $ WebOp :set-tab (TabKind :history)
                       button $ {}
                         :class-name $ if
@@ -6571,13 +6581,13 @@
                         :class-name $ if
                           tab-eq? tab $ TabKind :stats
                           , "|nav-btn nav-btn-active" |nav-btn
-                        :inner-text "|统计"
+                        :inner-text "|洞察"
                         :on-click $ on-op $ WebOp :set-tab (TabKind :stats)
                       button $ {}
                         :class-name $ if
                           tab-eq? tab $ TabKind :account
                           , "|nav-btn nav-btn-active" |nav-btn
-                        :inner-text "|账号"
+                        :inner-text "|我的"
                         :on-click $ on-op $ WebOp :set-tab (TabKind :account)
           :schema $ quote $ Fn AppStore (-> Element)
         'filter-moods-by-emotion-loop $ %{} 'CodeEntry
@@ -6704,5 +6714,5 @@
         quote $ ns app.wasi.web-ui $ :require
           app.wasi.domain :refer $ AuthUser EmotionRecord EmotionStat MoodRecord MoodStats
           app.wasi.web-types :refer $ AppStore AuthMode TabKind WebOp
-          respo.core :refer $ <> button defcomp div input keyed-> keyed-element span
+          respo.core :refer $ <> button defcomp div input keyed-> keyed-element span textarea
           respo.schema :refer $ ChildPair Component Element RespoEvent

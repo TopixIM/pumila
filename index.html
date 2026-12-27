@@ -3,178 +3,264 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Pumila · 情绪打卡</title>
+  <meta name="theme-color" content="#f6f8f7" />
+  <title>Pumila · 情绪与状态手账</title>
+  <link href="https://cdn-tc.tiye.me/logo/pumila.png" rel="icon" type="image/png" />
   <style>
     :root {
-      --bg: #f3f4f6;
-      --card: #ffffff;
-      --border: #e5e7eb;
-      --text: #111827;
-      --muted: #6b7280;
-      --accent: #2563eb;
-      --accent-hover: #1d4ed8;
-      --accent-soft: #eff6ff;
-      --danger: #dc2626;
-      --danger-soft: #fef2f2;
-      --ok: #16a34a;
-      --ok-soft: #f0fdf4;
-      --radius: 12px;
+      /* Material Design 3 — Calm Botanical Sage-Teal Tonal Palette */
+      --md-surface: #f5f7f6;
+      --md-surface-container-low: #ffffff;
+      --md-surface-container: #edf1ef;
+      --md-surface-container-high: #e4eae7;
+      --md-outline-variant: rgba(25, 28, 27, 0.08);
+      --md-outline: rgba(25, 28, 27, 0.18);
+      --md-on-surface: #191c1b;
+      --md-on-surface-variant: #525f5c;
+      --md-primary: #2b6b62;
+      --md-primary-hover: #21574f;
+      --md-on-primary: #ffffff;
+      --md-primary-container: #d3ede7;
+      --md-on-primary-container: #0e3d36;
+      --md-danger: #ba1a1a;
+      --md-danger-container: #ffdad6;
+      --md-ok: #1b6d3c;
+      --md-ok-container: #dcf5e5;
+      --md-shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 3px 10px rgba(15, 23, 42, 0.04);
+      --md-shadow-2: 0 2px 6px rgba(15, 23, 42, 0.06), 0 8px 20px rgba(15, 23, 42, 0.05);
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+      --radius-pill: 999px;
     }
+
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Inter, Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.5;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Inter, Roboto, sans-serif;
+      background: var(--md-surface);
+      color: var(--md-on-surface);
+      line-height: 1.55;
       min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
+
     .app-shell {
-      max-width: 960px;
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 16px 14px 88px;
+      padding: 12px 14px calc(92px + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
     }
+
+    /* M3 Top App Bar */
     .topbar {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 18px;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 12px 18px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      box-shadow: var(--md-shadow-1);
+      position: sticky;
+      top: 10px;
+      z-index: 40;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
     }
     .brand-dot {
+      width: 34px;
+      height: 34px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #2b6b62 0%, #4e9a8e 100%);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 2px 6px rgba(43, 107, 98, 0.24);
+      flex-shrink: 0;
+    }
+    .brand-dot::after {
+      content: "";
       width: 12px;
       height: 12px;
       border-radius: 999px;
-      background: var(--accent);
-      display: inline-block;
+      background: #e6f6f2;
     }
     .brand-title {
       font-size: 17px;
       font-weight: 700;
-      letter-spacing: -0.01em;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
     }
     .brand-sub {
       font-size: 12px;
-      color: var(--muted);
+      color: var(--md-on-surface-variant);
+      margin-top: 1px;
     }
+
+    /* Desktop M3 Pill Nav */
     .desktop-nav {
       display: none;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
+      background: var(--md-surface-container);
+      padding: 4px;
+      border-radius: var(--radius-pill);
     }
     .nav-btn {
-      padding: 7px 14px;
-      border-radius: 9px;
-      border: 1px solid transparent;
+      padding: 7px 16px;
+      border-radius: var(--radius-pill);
+      border: none;
       background: transparent;
-      color: var(--muted);
-      font-size: 14px;
+      color: var(--md-on-surface-variant);
+      font-size: 13.5px;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
     }
-    .nav-btn:hover { background: var(--bg); color: var(--text); }
+    .nav-btn:hover { color: var(--md-on-surface); background: rgba(255, 255, 255, 0.6); }
     .nav-btn-active {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-color: #bfdbfe;
+      background: var(--md-primary-container);
+      color: var(--md-on-primary-container);
     }
+
+    /* Mobile M3 Bottom Navigation Bar with Pill Indicator */
     .mobile-tabbar {
       position: fixed;
       left: 0;
       right: 0;
       bottom: 0;
       z-index: 50;
-      background: var(--card);
-      border-top: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--md-outline-variant);
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
-      gap: 4px;
+      padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+      gap: 2px;
     }
     .tab-btn {
       border: none;
       background: transparent;
-      color: var(--muted);
-      font-size: 12px;
+      color: var(--md-on-surface-variant);
+      font-size: 11.5px;
       font-weight: 600;
-      padding: 8px 4px;
-      border-radius: 9px;
+      padding: 2px 2px 4px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 2px;
+      gap: 4px;
+    }
+    .tab-indicator {
+      width: 54px;
+      height: 30px;
+      border-radius: var(--radius-pill);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      line-height: 1;
+      transition: background 0.18s ease, color 0.18s ease;
     }
     .tab-btn-active {
-      color: var(--accent);
-      background: var(--accent-soft);
+      color: var(--md-on-primary-container);
     }
-    @media (min-width: 768px) {
+    .tab-btn-active .tab-indicator {
+      background: var(--md-primary-container);
+      color: var(--md-on-primary-container);
+    }
+
+    /* Responsive Desktop Split Workspace */
+    .split-desktop {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    @media (min-width: 820px) {
       .app-shell {
-        padding: 24px 20px 48px;
-        gap: 18px;
+        padding: 22px 24px 56px;
+        gap: 20px;
       }
       .desktop-nav { display: flex; }
       .mobile-tabbar { display: none; }
+      .split-desktop {
+        display: grid;
+        grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+        align-items: start;
+        gap: 20px;
+      }
     }
+
+    /* M3 Elevated Cards */
     .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 18px;
+      background: var(--md-surface-container-low);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 15px;
+      box-shadow: var(--md-shadow-1);
     }
     .auth-wrap {
       max-width: 420px;
       width: 100%;
       margin: 28px auto 0;
     }
+    .auth-wrap .card {
+      padding: 26px 24px;
+      box-shadow: var(--md-shadow-2);
+    }
     .card-title {
-      font-size: 16px;
+      font-size: 17px;
       font-weight: 700;
+      letter-spacing: -0.01em;
       margin: 0;
     }
     .card-sub {
       font-size: 13px;
-      color: var(--muted);
+      color: var(--md-on-surface-variant);
       margin: 0;
     }
+
+    /* M3 Segmented Control */
     .segmented {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      background: var(--bg);
+      background: var(--md-surface-container);
       padding: 4px;
-      border-radius: 10px;
+      border-radius: var(--radius-pill);
       gap: 4px;
     }
     .seg-btn {
       border: none;
       background: transparent;
-      color: var(--muted);
+      color: var(--md-on-surface-variant);
       font-size: 14px;
       font-weight: 600;
-      padding: 8px 12px;
-      border-radius: 8px;
+      padding: 9px 12px;
+      border-radius: var(--radius-pill);
       cursor: pointer;
+      transition: background 0.16s ease, color 0.16s ease;
     }
     .seg-btn-active {
-      background: var(--card);
-      color: var(--text);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      background: var(--md-surface-container-low);
+      color: var(--md-on-surface);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
     }
+
+    /* M3 Tonal Inputs & Journal Textarea */
     .field {
       display: flex;
       flex-direction: column;
@@ -183,97 +269,116 @@
     .field-label {
       font-size: 13px;
       font-weight: 600;
-      color: var(--text);
+      color: var(--md-on-surface-variant);
     }
-    .input {
+    .input,
+    .journal-textarea {
       width: 100%;
-      padding: 10px 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      font-size: 14px;
-      background: #fff;
-      color: var(--text);
+      padding: 12px 14px;
+      border: 1.5px solid transparent;
+      border-radius: var(--radius-md);
+      font-size: 15px;
+      font-family: inherit;
+      background: var(--md-surface-container);
+      color: var(--md-on-surface);
       outline: none;
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
     }
-    .input:focus {
-      border-color: var(--accent);
-      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    .journal-textarea {
+      min-height: 92px;
+      resize: vertical;
+      line-height: 1.6;
     }
+    .input:focus,
+    .journal-textarea:focus {
+      background: #ffffff;
+      border-color: var(--md-primary);
+      box-shadow: 0 0 0 3px rgba(43, 107, 98, 0.14);
+    }
+
+    /* M3 Filled, Tonal & Outlined Buttons */
     .btn {
-      padding: 10px 16px;
-      border-radius: 10px;
-      border: 1px solid var(--border);
-      background: #fff;
-      color: var(--text);
+      padding: 11px 20px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--md-outline-variant);
+      background: var(--md-surface-container);
+      color: var(--md-on-surface);
       font-size: 14px;
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s ease, transform 0.08s ease;
     }
-    .btn:hover:not(:disabled) { background: #f9fafb; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn:hover:not(:disabled) { background: var(--md-surface-container-high); }
+    .btn:active:not(:disabled) { transform: scale(0.985); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
     .btn-primary {
-      background: var(--accent);
-      border-color: var(--accent);
-      color: #fff;
+      background: var(--md-primary);
+      border-color: transparent;
+      color: var(--md-on-primary);
+      box-shadow: 0 2px 8px rgba(43, 107, 98, 0.24);
     }
-    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-primary:hover:not(:disabled) { background: var(--md-primary-hover); }
     .btn-danger {
-      color: var(--danger);
-      border-color: #fecaca;
-      background: #fff;
+      color: var(--md-danger);
+      border-color: transparent;
+      background: var(--md-danger-container);
     }
-    .btn-danger:hover:not(:disabled) { background: var(--danger-soft); }
+    .btn-danger:hover:not(:disabled) { filter: brightness(0.96); }
     .btn-sm {
-      padding: 5px 10px;
+      padding: 6px 12px;
       font-size: 12.5px;
-      border-radius: 8px;
     }
+
+    /* M3 Banners */
     .banner {
-      padding: 11px 14px;
-      border-radius: 10px;
+      padding: 12px 16px;
+      border-radius: var(--radius-md);
       font-size: 13.5px;
+      font-weight: 500;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
     }
     .banner-err {
-      background: var(--danger-soft);
-      color: var(--danger);
-      border: 1px solid #fecaca;
+      background: var(--md-danger-container);
+      color: var(--md-danger);
     }
     .banner-ok {
-      background: var(--ok-soft);
-      color: var(--ok);
-      border: 1px solid #bbf7d0;
+      background: var(--md-ok-container);
+      color: var(--md-ok);
     }
+
+    /* M3 Tactile Emotion Tag Tiles */
     .emotion-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
     }
-    @media (min-width: 640px) {
+    @media (min-width: 520px) {
       .emotion-grid {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
     }
     .emotion-tile {
-      border: 1.5px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 12px;
-      background: #fff;
+      border: 1.5px solid var(--md-outline-variant);
+      border-radius: var(--radius-md);
+      padding: 13px 13px;
+      background: var(--md-surface);
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
       gap: 8px;
       text-align: left;
-      transition: border-color 0.15s, background 0.15s;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.1s ease, box-shadow 0.16s ease;
     }
-    .emotion-tile:hover { background: #f9fafb; }
+    .emotion-tile:hover { background: var(--md-surface-container); }
+    .emotion-tile:active { transform: scale(0.98); }
     .emotion-tile-active {
-      border-color: var(--accent);
-      background: var(--accent-soft);
+      border-color: var(--md-primary);
+      background: var(--md-primary-container);
+      box-shadow: 0 2px 8px rgba(43, 107, 98, 0.15);
     }
     .emotion-head {
       display: flex;
@@ -285,23 +390,28 @@
     .color-dot {
       width: 12px;
       height: 12px;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       display: inline-block;
       flex-shrink: 0;
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.8);
     }
     .emotion-name {
       font-size: 15px;
       font-weight: 700;
-      color: var(--text);
+      color: var(--md-on-surface);
+    }
+    .emotion-tile-active .emotion-name {
+      color: var(--md-on-primary-container);
     }
     .score-badge {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: var(--bg);
-      color: var(--muted);
+      padding: 2px 9px;
+      border-radius: var(--radius-pill);
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--md-on-surface-variant);
     }
+
     .row-wrap {
       display: flex;
       flex-wrap: wrap;
@@ -315,80 +425,95 @@
       gap: 10px;
       flex-wrap: wrap;
     }
+
+    /* Journal Timeline Cards */
     .mood-list {
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 11px;
     }
     .mood-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
+      background: var(--md-surface-container-low);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: 18px;
+      padding: 15px 16px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
+      box-shadow: var(--md-shadow-1);
     }
     .mood-note {
-      font-size: 14px;
-      color: var(--text);
+      font-size: 14.5px;
+      color: var(--md-on-surface);
       white-space: pre-wrap;
       word-break: break-word;
+      line-height: 1.6;
     }
     .mood-time {
       font-size: 12px;
-      color: var(--muted);
+      color: var(--md-on-surface-variant);
+      font-variant-numeric: tabular-nums;
     }
     .pill {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 3px 10px;
-      border-radius: 999px;
+      padding: 4px 11px;
+      border-radius: var(--radius-pill);
       font-size: 12.5px;
       font-weight: 600;
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
+      background: var(--md-surface-container);
+      color: var(--md-on-surface);
     }
+
+    /* M3 Filter Chips */
     .chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 12px;
-      border-radius: 999px;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
       font-size: 13px;
       font-weight: 600;
-      background: #fff;
-      color: var(--muted);
-      border: 1px solid var(--border);
+      background: var(--md-surface-container);
+      color: var(--md-on-surface-variant);
+      border: 1px solid transparent;
       cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
     }
+    .chip:hover { background: var(--md-surface-container-high); }
     .chip-active {
-      background: var(--accent-soft);
-      color: var(--accent);
-      border-color: #93c5fd;
+      background: var(--md-primary-container);
+      color: var(--md-on-primary-container);
+      border-color: rgba(43, 107, 98, 0.28);
     }
+
+    /* Color Swatches */
     .swatch-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 10px;
     }
     .swatch {
-      width: 28px;
-      height: 28px;
-      border-radius: 999px;
-      border: 2px solid transparent;
+      width: 32px;
+      height: 32px;
+      border-radius: var(--radius-pill);
+      border: 2.5px solid transparent;
       cursor: pointer;
+      transition: transform 0.12s ease;
     }
+    .swatch:hover { transform: scale(1.08); }
     .swatch-active {
-      border-color: #111827;
-      box-shadow: 0 0 0 2px #fff inset;
+      border-color: var(--md-on-surface);
+      box-shadow: 0 0 0 2.5px #ffffff inset;
+      transform: scale(1.08);
     }
+
+    /* M3 Analytics KPI & Distribution Bars */
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 12px;
     }
     @media (min-width: 768px) {
       .kpi-grid {
@@ -396,57 +521,59 @@
       }
     }
     .kpi-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 16px;
+      background: var(--md-surface-container-low);
+      border: 1px solid var(--md-outline-variant);
+      border-radius: var(--radius-lg);
+      padding: 18px 20px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 6px;
+      box-shadow: var(--md-shadow-1);
     }
     .kpi-label {
       font-size: 12.5px;
-      color: var(--muted);
+      color: var(--md-on-surface-variant);
       font-weight: 600;
     }
     .kpi-value {
-      font-size: 26px;
+      font-size: 28px;
       font-weight: 800;
-      color: var(--text);
-      letter-spacing: -0.02em;
+      color: var(--md-primary);
+      letter-spacing: -0.025em;
+      font-variant-numeric: tabular-nums;
     }
     .bar-list {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 14px;
     }
     .bar-row {
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 6px;
     }
     .bar-track {
-      height: 10px;
-      border-radius: 999px;
-      background: var(--bg);
+      height: 11px;
+      border-radius: var(--radius-pill);
+      background: var(--md-surface-container);
       overflow: hidden;
     }
     .bar-fill {
       height: 100%;
-      border-radius: 999px;
-      transition: width 0.2s ease;
+      border-radius: var(--radius-pill);
+      transition: width 0.25s ease;
     }
     .empty-state {
       text-align: center;
-      padding: 28px 16px;
-      color: var(--muted);
+      padding: 32px 18px;
+      color: var(--md-on-surface-variant);
       font-size: 14px;
     }
   </style>
-</head>
-<body>
-  <div id="app">正在加载 Pumila...</div>
   <!-- Vite bundled entry -->
   <script type="module" src="./client.mjs"></script>
+</head>
+<body>
+  <div id="app">正在打开 Pumila 手账...</div>
 </body>
 </html>
