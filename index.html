@@ -3,7 +3,11 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f3f7fb" />
+  <meta name="theme-color" content="#ffffff" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="manifest" href="/manifest.json" />
   <title>Pumila · 情绪与状态手账</title>
   <link href="/pumila-icon.svg" rel="icon" type="image/svg+xml" />
   <link href="/pumila-icon.png" rel="icon" type="image/png" />
@@ -39,6 +43,17 @@
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      overscroll-behavior-y: none;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button, a, .topbar, .mobile-tabbar, .chip, .emotion-tile {
+      user-select: none;
+      -webkit-user-select: none;
+    }
 
     body {
       margin: 0;
@@ -159,10 +174,10 @@
       right: 0;
       bottom: 0;
       z-index: 50;
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      border-top: 1px solid var(--md-outline-variant);
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-top: 0.5px solid var(--md-outline-variant);
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
@@ -180,6 +195,10 @@
       flex-direction: column;
       align-items: center;
       gap: 4px;
+      transition: transform 0.1s ease;
+    }
+    .tab-btn:active {
+      transform: scale(0.92);
     }
     .tab-indicator {
       width: 54px;
@@ -587,6 +606,46 @@
       padding: 32px 18px;
       color: var(--md-on-surface-variant);
       font-size: 14px;
+    }
+
+    /* Native Mobile App Ergonomics (< 820px) */
+    @media (max-width: 819px) {
+      .topbar {
+        top: 0;
+        margin: -12px -14px 2px;
+        border-radius: 0;
+        border-left: none;
+        border-right: none;
+        border-top: none;
+        padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: saturate(180%) blur(20px);
+        -webkit-backdrop-filter: saturate(180%) blur(20px);
+        box-shadow: none;
+        border-bottom: 0.5px solid rgba(24, 52, 82, 0.08);
+      }
+      .brand-logo {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+      }
+      .brand-title {
+        font-size: 17px;
+        font-weight: 700;
+      }
+      .card {
+        padding: 16px;
+        border-radius: 18px;
+      }
+      .input,
+      .journal-textarea {
+        font-size: 16px;
+      }
+    }
+    @media (max-width: 479px) {
+      .brand-sub {
+        display: none;
+      }
     }
   </style>
   <!-- Google Analytics (GA4) + Frontend Exception Tracking -->
