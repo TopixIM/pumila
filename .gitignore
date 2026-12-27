@@ -9,6 +9,7 @@ package.cirru
 node_modules/
 dist/
 dist-server/
+build/
 out-page/
 
 yarn-error.log

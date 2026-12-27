@@ -1,0 +1,3 @@
+from emotions
+filter owner_username == $owner
+sort id

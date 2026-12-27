@@ -1,0 +1,46 @@
+struct User {
+  id: int
+  username: text
+  nickname: text
+  password_hash: text
+  created_at_ms: int
+}
+
+struct Emotion {
+  id: int
+  owner_username: text
+  name: text
+  score: int
+  color: text
+  note: text
+  created_at_ms: int
+}
+
+struct Mood {
+  id: int
+  owner_username: text
+  emotion_id: int
+  emotion_name: text
+  emotion_color: text
+  score: int
+  note: text
+  logged_at_ms: int
+}
+
+table users: User {
+  key id
+}
+
+table emotions: Emotion {
+  key id
+}
+
+table moods: Mood {
+  key id
+}
+
+create unique index users (username)
+
+create index emotions (owner_username)
+
+create index moods (owner_username)
