@@ -4793,6 +4793,10 @@
           unionid.protocol :refer $ UnidError
     'app.wasi.web $ %{} 'FileEntry
       :defs $ {}
+        '*states $ %{} 'CodeEntry
+          :code $ quote $ defref *states
+            state-value $ {}
+          :schema $ quote $ Ref StateValue
         '*store $ %{} 'CodeEntry
           :code $ quote $ defref *store initial-store
           :schema $ quote $ Ref AppStore
@@ -4823,6 +4827,10 @@
           :code $ quote $ defn dispatch! (op)
             fn-type $ Fn WebOp (-> Unit) (:features :io :js-ffi :state)
             match op
+              (:states cursor next-state)
+                do
+                  reset! *states $ update-state-tree @*states cursor next-state
+                  render-app!
               (:submit-auth) (handle-submit-auth!)
               (:logout) (handle-logout!)
               (:submit-mood) (handle-submit-mood!)
@@ -5035,9 +5043,13 @@
         'render-app! $ %{} 'CodeEntry
           :code $ quote $ defn render-app! ()
             fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
-            render-with! (mount-target)
-              fn () $ comp-app @*store
-              , dispatch!
+            let
+                root-states $ bind-states-op @*states $ fn (cursor next-state)
+                  fn-type $ Fn (List CoordKey) StateValue (-> WebOp) (:features :state)
+                  WebOp :states cursor next-state
+              render-with! (mount-target)
+                fn () $ comp-app root-states @*store
+                , dispatch!
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'set-error! $ %{} 'CodeEntry
           :code $ quote $ defn set-error! (msg)
@@ -5056,6 +5068,9 @@
           respo.core :refer $ clear-cache! render-with!
           respo.dom :refer $ DomElement
           respo.ffi.browser :refer $ query-selector
+          respo.cursor :refer $ update-state-tree
+          respo.hooks :refer $ bind-states-op
+          respo.schema :refer $ CoordKey StateValue state-value
     'app.wasi.web-api $ %{} 'FileEntry
       :defs $ {}
         'QrLoginWindowHost $ %{} 'CodeEntry
@@ -5382,7 +5397,6 @@
             :stats $ Option MoodStats
             :selected-emotion-id $ Option Number
             :mood-note-draft String
-            :history-filter-emotion-id $ Option Number
             :editing-emotion-id $ Option Number
             :tag-name-draft String
             :tag-score-draft Number
@@ -5399,7 +5413,7 @@
           :schema $ quote EnumDef
         'WebOp $ %{} 'CodeEntry
           :code $ quote $ defenum WebOp (:set-auth-mode AuthMode) (:set-username String) (:set-password String) (:set-invite-code String) (:set-nickname String) (:submit-auth) (:logout) (:set-tab TabKind) (:select-emotion Number) (:set-mood-note String) (:submit-mood) (:delete-mood Number)
-            :set-history-filter $ Option Number
+            :states (List CoordKey) StateValue
             :set-tag-name String
             :set-tag-score Number
             :set-tag-color String
@@ -5426,7 +5440,6 @@
               (:select-emotion eid)
                 assoc store :selected-emotion-id $ Some eid
               (:set-mood-note v) (assoc store :mood-note-draft v)
-              (:set-history-filter opt) (assoc store :history-filter-emotion-id opt)
               (:set-tag-name v) (assoc store :tag-name-draft v)
               (:set-tag-score s) (assoc store :tag-score-draft s)
               (:set-tag-color c) (assoc store :tag-color-draft c)
@@ -5447,11 +5460,12 @@
           :schema $ quote $ Fn AppStore WebOp (-> AppStore)
         'initial-store $ %{} 'CodeEntry
           :code $ quote $ def initial-store
-            AppStore :bootstrapping? true :busy? false :user None :health None :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :active-tab (TabKind :log) :emotions ([]) :moods ([]) :stats None :selected-emotion-id None :mood-note-draft | :history-filter-emotion-id None :editing-emotion-id None :tag-name-draft | :tag-score-draft 0 :tag-color-draft |#2563eb :tag-note-draft | :error-msg None :notice-msg None
+            AppStore :bootstrapping? true :busy? false :user None :health None :auth-mode (AuthMode :login) :username-draft | :password-draft | :invite-code-draft | :nickname-draft | :active-tab (TabKind :log) :emotions ([]) :moods ([]) :stats None :selected-emotion-id None :mood-note-draft | :editing-emotion-id None :tag-name-draft | :tag-score-draft 0 :tag-color-draft |#2563eb :tag-note-draft | :error-msg None :notice-msg None
           :schema $ quote AppStore
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.web-types $ :require
           app.wasi.domain :refer $ AuthUser EmotionRecord HealthInfo MoodRecord MoodStats
+          respo.schema :refer $ CoordKey StateValue
     'app.wasi.web-ui $ %{} 'FileEntry
       :defs $ {}
         'build-bar-rows-loop $ %{} 'CodeEntry
@@ -5522,14 +5536,16 @@
           :schema $ quote $ Fn (List EmotionRecord) (Option Number) Number Number (List ChildPair)
             -> $ List ChildPair
         'build-filter-chips-loop $ %{} 'CodeEntry
-          :code $ quote $ defn build-filter-chips-loop (emotions active-id idx n acc)
-            fn-type $ Fn (List EmotionRecord) (Option Number) Number Number (List ChildPair)
-              -> $ List ChildPair
+          :code $ quote $ defn build-filter-chips-loop (emotions filter-slot idx n acc)
+            fn-type $ Fn (List EmotionRecord)
+              StateSlot $ Option Number
+              , Number Number (List ChildPair)
+                -> $ List ChildPair
             if (>= idx n) acc $ match (.get emotions idx)
               (:none) acc
               (:some em)
                 let
-                    active? $ match active-id
+                    active? $ match (.get filter-slot)
                       (:some aid)
                         = aid $ :id em
                       (:none) false
@@ -5538,14 +5554,22 @@
                       button
                         {}
                           :class-name $ if active? "|chip chip-active" |chip
-                          :on-click $ on-op $ WebOp :set-history-filter
-                            Some $ :id em
+                          :on-click $ fn (_e d!)
+                            fn-type $ Fn RespoEvent
+                              Fn WebOp (-> Unit) (:features :io :state)
+                              -> Unit
+                              :features :io :state
+                            .set! filter-slot
+                              Some $ :id em
+                              , d!
                         span $ {} (:class-name |color-dot)
                           :style $ {} $ :background-color (:color em)
                         <> $ :name em
-                  recur emotions active-id (+ idx 1) n $ .append acc chip
-          :schema $ quote $ Fn (List EmotionRecord) (Option Number) Number Number (List ChildPair)
-            -> $ List ChildPair
+                  recur emotions filter-slot (+ idx 1) n $ .append acc chip
+          :schema $ quote $ Fn (List EmotionRecord)
+            StateSlot $ Option Number
+            , Number Number (List ChildPair)
+              -> $ List ChildPair
         'build-mood-cards-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-mood-cards-loop (moods busy? show-delete? idx limit acc)
             fn-type $ Fn (List MoodRecord) Bool Bool Number Number (List ChildPair)
@@ -5701,7 +5725,7 @@
                   :on-click $ on-op $ WebOp :logout
           :schema $ quote $ Fn AppStore AuthUser (-> Element)
         'comp-app $ %{} 'CodeEntry
-          :code $ quote $ defcomp comp-app (store)
+          :code $ quote $ defcomp comp-app (states store)
             div
               {} $ :class-name |app-shell
               comp-topbar store
@@ -5715,12 +5739,13 @@
                       {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
                       match (:active-tab store)
                         (:log) (comp-log-tab store)
-                        (:history) (comp-history-tab store)
+                        (:history)
+                          comp-history-tab (>> states :history) store
                         (:tags) (comp-tags-tab store)
                         (:stats) (comp-stats-tab store)
                         (:account) (comp-account-tab store user)
                       comp-mobile-tabbar store
-          :schema $ quote $ Fn AppStore (-> Component) (:features :js-ffi)
+          :schema $ quote $ Fn States AppStore (-> Component) (:features :js-ffi :state)
         'comp-auth-panel $ %{} 'CodeEntry
           :code $ quote $ defn comp-auth-panel (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
@@ -5831,11 +5856,12 @@
                     span $ {}
           :schema $ quote $ Fn AppStore (-> Element)
         'comp-history-tab $ %{} 'CodeEntry
-          :code $ quote $ defn comp-history-tab (store)
-            fn-type $ Fn AppStore $ -> Element
+          :code $ quote $ defn comp-history-tab (states store)
+            fn-type $ Fn States AppStore (-> Element) (:features :js-ffi :state)
             let
                 all-moods $ :moods store
-                filter-opt $ :history-filter-emotion-id store
+                filter-slot $ use-state (>> states :filter-emotion-id) (Option Number) None
+                filter-opt $ .get filter-slot
                 shown $ match filter-opt
                   (:none) all-moods
                   (:some fid)
@@ -5844,8 +5870,13 @@
                   {}
                     :class-name $ if (.none? filter-opt) "|chip chip-active" |chip
                     :inner-text "|全部"
-                    :on-click $ on-op $ WebOp :set-history-filter None
-                chips $ build-filter-chips-loop (:emotions store) filter-opt 0
+                    :on-click $ fn (_e d!)
+                      fn-type $ Fn RespoEvent
+                        Fn WebOp (-> Unit) (:features :io :state)
+                        -> Unit
+                        :features :io :state
+                      .reset! filter-slot d!
+                chips $ build-filter-chips-loop (:emotions store) filter-slot 0
                   .len $ :emotions store
                   [] all-chip
               div
@@ -5865,7 +5896,7 @@
                   keyed->
                     {} $ :class-name |mood-list
                     build-mood-cards-loop shown (:busy? store) true 0 (.len shown) ([])
-          :schema $ quote $ Fn AppStore (-> Element)
+          :schema $ quote $ Fn States AppStore (-> Element) (:features :js-ffi :state)
         'comp-log-tab $ %{} 'CodeEntry
           :code $ quote $ defn comp-log-tab (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
@@ -6246,6 +6277,7 @@
         quote $ ns app.wasi.web-ui $ :require
           app.wasi.domain :refer $ AuthUser EmotionRecord EmotionStat MoodRecord MoodStats
           app.wasi.web-types :refer $ AppStore AuthMode TabKind WebOp
-          respo.core :refer $ <> button defcomp div input keyed-> keyed-element span textarea
-          respo.schema :refer $ ChildPair Component Element RespoEvent
+          respo.core :refer $ <> >> button defcomp div input keyed-> keyed-element span textarea
+          respo.hooks :refer $ StateSlot use-state
+          respo.schema :refer $ ChildPair Component Element RespoEvent States
           app.wasi.web-api :refer $ open-qr-login-modal! open-qr-scan-modal!
