@@ -56,9 +56,9 @@
       :dependencies $ {} (|Respo/respo-router.calcit |0.12.42)
         |Respo/respo.calcit |0.21.0
         |calcit-lang/js-ffi |0.2.55
-    |Respo/respo.calcit $ {} (:commit |96efa7a3772e918252944036852c94173340eb0d)
+    |Respo/respo.calcit $ {} (:commit |ff99569f75200ab1ff8450e06a6d220c75a3b417)
       :ref-kind :tag
-      :reference |0.21.0
+      :reference |0.21.1
       :repository |Respo/respo.calcit
       :dependencies $ {} $ |calcit-lang/js-ffi |0.2.55
     |calcit-lang/calcit-wss $ {} (:commit |3bba3bd6f646327261ee1bbbb0ca931e77d0c58d)

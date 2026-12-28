@@ -8,7 +8,7 @@
     |Respo/respo-feather.calcit |0.6.33
     |Respo/respo-message.calcit |0.5.0
     |Respo/respo-ui.calcit |0.17.0
-    |Respo/respo.calcit |0.21.0
+    |Respo/respo.calcit |0.21.1
     |calcit-lang/calcit-wss |0.3.13
     |calcit-lang/calcit.std |0.8.0
     |calcit-lang/calcit.web |0.6.0

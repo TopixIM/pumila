@@ -3611,11 +3611,14 @@
         'AuthUser $ %{} 'CodeEntry
           :code $ quote $ defstruct AuthUser (:id Number) (:username String) (:nickname String)
           :schema $ quote StructDef
+        'DailyStat $ %{} 'CodeEntry
+          :code $ quote $ defstruct DailyStat (:date String) (:label String) (:count Number)
+          :schema $ quote StructDef
         'EmotionRecord $ %{} 'CodeEntry
           :code $ quote $ defstruct EmotionRecord (:id Number) (:owner-username String) (:name String) (:score Number) (:color String) (:note String) (:created-at-ms Number)
           :schema $ quote StructDef
         'EmotionStat $ %{} 'CodeEntry
-          :code $ quote $ defstruct EmotionStat (:emotion-id Number) (:name String) (:color String) (:score Number) (:count Number)
+          :code $ quote $ defstruct EmotionStat (:emotion-id Number) (:name String) (:color String) (:score Number) (:count Number) (:share Number)
           :schema $ quote StructDef
         'HealthInfo $ %{} 'CodeEntry
           :code $ quote $ defstruct HealthInfo (:ok Bool) (:service String) (:db-ok Bool) (:read-only Bool)
@@ -3624,12 +3627,23 @@
           :code $ quote $ defstruct MoodRecord (:id Number) (:owner-username String) (:emotion-id Number) (:emotion-name String) (:emotion-color String) (:score Number) (:note String) (:logged-at-ms Number)
           :schema $ quote StructDef
         'MoodStats $ %{} 'CodeEntry
-          :code $ quote $ defstruct MoodStats (:total-count Number) (:avg-score Number) (:last-7d-count Number) (:last-30d-count Number)
+          :code $ quote $ defstruct MoodStats (:total-count Number) (:total-emotions Number) (:avg-score Number) (:last-7d-count Number) (:last-30d-count Number)
             :by-emotion $ List EmotionStat
+            :daily-counts $ List DailyStat
           :schema $ quote StructDef
+        'build-daily-counts-loop $ %{} 'CodeEntry $ :code
+          quote $ defn build-daily-counts-loop (today-day day-counts idx total-days acc)
+            fn-type $ Fn Number (Map Number Number) Number Number (List DailyStat)
+              -> $ List DailyStat
+            if (>= idx total-days) acc $ let
+                day-idx $ - today-day $ - (- total-days 1) idx
+                cnt $ match (.get day-counts day-idx)
+                  (:some c) c
+                  (:none) 0
+              recur today-day day-counts (+ idx 1) total-days $ .append acc $ make-daily-stat day-idx cnt
         'build-emotion-stats-loop $ %{} 'CodeEntry
-          :code $ quote $ defn build-emotion-stats-loop (emotions counts idx n acc)
-            fn-type $ Fn (List EmotionRecord) (Map Number Number) Number Number (List EmotionStat)
+          :code $ quote $ defn build-emotion-stats-loop (emotions counts total-count idx n acc)
+            fn-type $ Fn (List EmotionRecord) (Map Number Number) Number Number Number (List EmotionStat)
               -> $ List EmotionStat
             if (>= idx n) acc $ match (.get emotions idx)
               (:none) acc
@@ -3639,9 +3653,12 @@
                       .get counts $ :id em
                       (:some c) c
                       (:none) 0
-                    stat $ EmotionStat :emotion-id (:id em) :name (:name em) :color (:color em) :score (:score em) :count cnt
-                  recur emotions counts (+ idx 1) n $ .append acc stat
-          :schema $ quote $ Fn (List EmotionRecord) (Map Number Number) Number Number (List EmotionStat)
+                    share $ if (<= total-count 0) 0 $ round
+                      * (/ cnt total-count) 100
+                    stat $ EmotionStat :emotion-id (:id em) :name (:name em) :color (:color em) :score (:score em) :count cnt :share share
+                    next-acc $ insert-emotion-stat-loop acc stat 0 (.len acc) ([]) false
+                  recur emotions counts total-count (+ idx 1) n next-acc
+          :schema $ quote $ Fn (List EmotionRecord) (Map Number Number) Number Number Number (List EmotionStat)
             -> $ List EmotionStat
         'compute-mood-stats $ %{} 'CodeEntry
           :code $ quote $ defn compute-mood-stats (moods emotions now-ms)
@@ -3650,13 +3667,21 @@
                 n $ .len moods
                 cutoff-7d $ - now-ms $ * 7 86400000
                 cutoff-30d $ - now-ms $ * 30 86400000
-              tally-moods-loop moods emotions 0 n 0 0 0 cutoff-7d cutoff-30d $ {}
+                today-day $ ms->cn-day-index now-ms
+              tally-moods-loop moods emotions 0 n 0 0 0 cutoff-7d cutoff-30d today-day ({}) ({})
           :schema $ quote $ Fn (List MoodRecord) (List EmotionRecord) Number (-> MoodStats)
         'conflict-error $ %{} 'CodeEntry
           :code $ quote $ defn conflict-error (msg)
             fn-type $ Fn String $ -> ApiError
             ApiError :status (assert-type 409 UInt16) :code |conflict :message msg :request-id None
           :schema $ quote $ Fn String (-> ApiError)
+        'daily-stat->json $ %{} 'CodeEntry $ :code
+          quote $ defn daily-stat->json (ds)
+            fn-type $ Fn DailyStat $ -> JsonValue
+            JsonValue :object $ {}
+              |date $ JsonValue :string $ :date ds
+              |label $ JsonValue :string $ :label ds
+              |count $ JsonValue :number $ :count ds
         'decode-emotion-row $ %{} 'CodeEntry
           :code $ quote $ defn decode-emotion-row (row)
             fn-type $ Fn (Map String UnidValue)
@@ -3758,6 +3783,7 @@
               |color $ JsonValue :string $ :color st
               |score $ JsonValue :number $ :score st
               |count $ JsonValue :number $ :count st
+              |share $ JsonValue :number $ :share st
           :schema $ quote $ Fn EmotionStat (-> JsonValue)
         'encode-emotion-row $ %{} 'CodeEntry
           :code $ quote $ defn encode-emotion-row (em)
@@ -3827,6 +3853,27 @@
                             (:ok opt-msg) (.unwrap-or opt-msg fallback)
                             (:err _) fallback
           :schema $ quote $ Fn String Number (-> String)
+        'insert-emotion-stat-loop $ %{} 'CodeEntry $ :code
+          quote $ defn insert-emotion-stat-loop (sorted item idx n acc inserted?)
+            fn-type $ Fn (List EmotionStat) EmotionStat Number Number (List EmotionStat) Bool $ -> (List EmotionStat)
+            if (>= idx n)
+              if inserted? acc $ .append acc item
+              match (.get sorted idx)
+                (:none)
+                  if inserted? acc $ .append acc item
+                (:some cur)
+                  let
+                      before? $ and (not inserted?)
+                        or
+                          > (:count item) (:count cur)
+                          and
+                            = (:count item) (:count cur)
+                            < (:emotion-id item) (:emotion-id cur)
+                    if before?
+                      recur sorted item (+ idx 1) n
+                        .append (.append acc item) cur
+                        , true
+                      recur sorted item (+ idx 1) n (.append acc cur) inserted?
         'json->auth-user $ %{} 'CodeEntry
           :code $ quote $ defn json->auth-user (doc)
             fn-type $ Fn JsonValue $ -> (Result AuthUser String)
@@ -3845,6 +3892,34 @@
                             Result :ok $ AuthUser :id id :username username :nickname nickname
           :schema $ quote $ Fn JsonValue
             -> $ Result AuthUser String
+        'json->daily-stat $ %{} 'CodeEntry $ :code
+          quote $ defn json->daily-stat (doc)
+            fn-type $ Fn JsonValue $ -> (Result DailyStat String)
+            match (expect-json-object doc)
+              (:err msg) (Result :err msg)
+              (:ok obj)
+                match (json-req-string obj |date)
+                  (:err msg) (Result :err msg)
+                  (:ok date-s)
+                    match (json-req-string obj |label)
+                      (:err msg) (Result :err msg)
+                      (:ok label-s)
+                        match (json-req-int obj |count)
+                          (:err msg) (Result :err msg)
+                          (:ok cnt)
+                            Result :ok $ DailyStat :date date-s :label label-s :count cnt
+        'json->daily-stats-loop $ %{} 'CodeEntry $ :code
+          quote $ defn json->daily-stats-loop (items idx n acc)
+            fn-type $ Fn (List JsonValue) Number Number (List DailyStat)
+              -> $ Result (List DailyStat) String
+            if (>= idx n) (Result :ok acc)
+              match (.get items idx)
+                (:none) (Result :ok acc)
+                (:some item)
+                  match (json->daily-stat item)
+                    (:err msg) (Result :err msg)
+                    (:ok ds)
+                      recur items (+ idx 1) n $ .append acc ds
         'json->emotion $ %{} 'CodeEntry
           :code $ quote $ defn json->emotion (doc)
             fn-type $ Fn JsonValue $ -> (Result EmotionRecord String)
@@ -3893,7 +3968,14 @@
                                 match (json-req-int obj |count)
                                   (:err msg) (Result :err msg)
                                   (:ok count)
-                                    Result :ok $ EmotionStat :emotion-id emotion-id :name name :color color :score score :count count
+                                    match (json-opt-int obj |share)
+                                      (:err msg) (Result :err msg)
+                                      (:ok share-opt)
+                                        let
+                                            share $ match share-opt
+                                              (:some s) s
+                                              (:none) 0
+                                          Result :ok $ EmotionStat :emotion-id emotion-id :name name :color color :score score :count count :share share
           :schema $ quote $ Fn JsonValue
             -> $ Result EmotionStat String
         'json->emotion-stats-loop $ %{} 'CodeEntry
@@ -4017,7 +4099,25 @@
                                       json->emotion-stats-loop arr 0 (.len arr) ([])
                                       (:err msg) (Result :err msg)
                                       (:ok by-em)
-                                        Result :ok $ MoodStats :total-count total-count :avg-score avg-score :last-7d-count last-7d :last-30d-count last-30d :by-emotion by-em
+                                        match (json-opt-int obj |total_emotions)
+                                          (:err msg) (Result :err msg)
+                                          (:ok te-opt)
+                                            let
+                                                total-emotions $ match te-opt
+                                                  (:some v) v
+                                                  (:none) (.len by-em)
+                                                daily-res $ match (.get obj |daily_counts)
+                                                  (:none)
+                                                    Result :ok $ []
+                                                  (:some _)
+                                                    match (json-req-array obj |daily_counts)
+                                                      (:err msg) (Result :err msg)
+                                                      (:ok darr)
+                                                        json->daily-stats-loop darr 0 (.len darr) ([])
+                                              match daily-res
+                                                (:err msg) (Result :err msg)
+                                                (:ok daily-counts)
+                                                  Result :ok $ MoodStats :total-count total-count :total-emotions total-emotions :avg-score avg-score :last-7d-count last-7d :last-30d-count last-30d :by-emotion by-em :daily-counts daily-counts
           :schema $ quote $ Fn JsonValue
             -> $ Result MoodStats String
         'json-opt-int $ %{} 'CodeEntry
@@ -4122,6 +4222,40 @@
                   _ $ Result :err $ str "|field " k "| must be a string"
           :schema $ quote $ Fn (Map String JsonValue) String
             -> $ Result String String
+        'make-daily-stat $ %{} 'CodeEntry $ :code
+          quote $ defn make-daily-stat (days-since-epoch cnt)
+            fn-type $ Fn Number Number $ -> DailyStat
+            let
+                z $ + days-since-epoch 719468
+                era $ floor $ /
+                  if (>= z 0) z $ - z 146096
+                  , 146097
+                doe $ - z $ * era 146097
+                yoe $ floor $ /
+                  -
+                    +
+                      - doe $ floor $ / doe 1460
+                      floor $ / doe 36524
+                    floor $ / doe 146096
+                  , 365
+                y $ + yoe $ * era 400
+                doy $ - doe $ -
+                  + (* 365 yoe)
+                    floor $ / yoe 4
+                  floor $ / yoe 100
+                mp $ floor $ /
+                  + (* 5 doy) 2
+                  , 153
+                d $ +
+                  - doy $ floor $ /
+                    + (* 153 mp) 2
+                    , 5
+                  , 1
+                mo $ if (< mp 10) (+ mp 3) (- mp 9)
+                yr $ if (<= mo 2) (+ y 1) y
+                m-str $ pad2-int mo
+                d-str $ pad2-int d
+              DailyStat :date (str yr |- m-str |- d-str) :label (str m-str |- d-str) :count cnt
         'mood->json $ %{} 'CodeEntry
           :code $ quote $ defn mood->json (m)
             fn-type $ Fn MoodRecord $ -> JsonValue
@@ -4134,6 +4268,16 @@
               |note $ JsonValue :string $ :note m
               |logged_at_ms $ JsonValue :number $ :logged-at-ms m
           :schema $ quote $ Fn MoodRecord (-> JsonValue)
+        'ms->cn-day-index $ %{} 'CodeEntry $ :code
+          quote $ defn ms->cn-day-index (ms)
+            fn-type $ Fn Number $ -> Number
+            floor $ /
+              + ms $ * 8 3600000
+              , 86400000
+        'pad2-int $ %{} 'CodeEntry $ :code
+          quote $ defn pad2-int (n)
+            fn-type $ Fn Number $ -> String
+            if (< n 10) (str |0 n) (str n)
         'starter-emotions-for-user $ %{} 'CodeEntry
           :code $ quote $ defn starter-emotions-for-user (username base-id now-ms)
             fn-type $ Fn String Number Number $ -> (List EmotionRecord)
@@ -4149,27 +4293,31 @@
             fn-type $ Fn MoodStats $ -> JsonValue
             let
                 by-em-json $ .map (:by-emotion st) emotion-stat->json
+                daily-json $ .map (:daily-counts st) daily-stat->json
               JsonValue :object $ {}
                 |total_count $ JsonValue :number $ :total-count st
+                |total_emotions $ JsonValue :number $ :total-emotions st
                 |avg_score $ JsonValue :number $ :avg-score st
                 |last_7d_count $ JsonValue :number $ :last-7d-count st
                 |last_30d_count $ JsonValue :number $ :last-30d-count st
                 |by_emotion $ JsonValue :array by-em-json
+                |daily_counts $ JsonValue :array daily-json
           :schema $ quote $ Fn MoodStats (-> JsonValue)
         'tally-moods-loop $ %{} 'CodeEntry
           :code $ quote $ defn tally-moods-loop
-            moods emotions idx n sum-score c7 c30 cutoff-7d cutoff-30d counts
-            fn-type $ Fn (List MoodRecord) (List EmotionRecord) Number Number Number Number Number Number Number (Map Number Number) (-> MoodStats)
+            moods emotions idx n sum-score c7 c30 cutoff-7d cutoff-30d today-day counts day-counts
+            fn-type $ Fn (List MoodRecord) (List EmotionRecord) Number Number Number Number Number Number Number Number (Map Number Number) (Map Number Number) (-> MoodStats)
             if (>= idx n)
               let
                   avg $ if (= n 0) 0 $ /
                     round $ * (/ sum-score n) 100
                     , 100
-                  by-em $ build-emotion-stats-loop emotions counts 0 (.len emotions) ([])
-                MoodStats :total-count n :avg-score avg :last-7d-count c7 :last-30d-count c30 :by-emotion by-em
+                  by-em $ build-emotion-stats-loop emotions counts n 0 (.len emotions) ([])
+                  daily $ build-daily-counts-loop today-day day-counts 0 14 $ []
+                MoodStats :total-count n :total-emotions (.len emotions) :avg-score avg :last-7d-count c7 :last-30d-count c30 :by-emotion by-em :daily-counts daily
               match (.get moods idx)
                 (:none)
-                  recur moods emotions n n sum-score c7 c30 cutoff-7d cutoff-30d counts
+                  recur moods emotions n n sum-score c7 c30 cutoff-7d cutoff-30d today-day counts day-counts
                 (:some m)
                   let
                       em-id $ :emotion-id m
@@ -4178,12 +4326,17 @@
                         (:none) 0
                       next-counts $ .assoc counts em-id $ + prev-cnt 1
                       t $ :logged-at-ms m
+                      d-idx $ ms->cn-day-index t
+                      prev-day-cnt $ match (.get day-counts d-idx)
+                        (:some c) c
+                        (:none) 0
+                      next-day-counts $ .assoc day-counts d-idx $ + prev-day-cnt 1
                       next-c7 $ if (>= t cutoff-7d) (+ c7 1) c7
                       next-c30 $ if (>= t cutoff-30d) (+ c30 1) c30
                     recur moods emotions (+ idx 1) n
                       + sum-score $ :score m
-                      , next-c7 next-c30 cutoff-7d cutoff-30d next-counts
-          :schema $ quote $ Fn (List MoodRecord) (List EmotionRecord) Number Number Number Number Number Number Number (Map Number Number) (-> MoodStats)
+                      , next-c7 next-c30 cutoff-7d cutoff-30d today-day next-counts next-day-counts
+          :schema $ quote $ Fn (List MoodRecord) (List EmotionRecord) Number Number Number Number Number Number Number Number (Map Number Number) (Map Number Number) (-> MoodStats)
         'validate-color $ %{} 'CodeEntry
           :code $ quote $ defn validate-color (raw)
             fn-type $ Fn String $ -> String
@@ -4473,6 +4626,95 @@
                 assert= (assert-type 200 UInt16) (:status ex-resp)
                 assert= (assert-type 200 UInt16) (:status me-resp)
                 assert= (assert-type 401 UInt16) (:status bad-resp)
+              :tags $ #{} :io
+            %{} 'TestEntry (:name |stats-analytics-and-isolation)
+              :code $ quote $ let
+                  cfg $ .unwrap $ app.wasi.config/build-app-config (Some |dev) None None None None
+                  now-ms $ floor $ unix-time-ms
+                  day-ms 86400000
+                  p-alice $ calcit.web.auth/AuthPrincipal :subject |alice :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-stats-a
+                  p-bob $ calcit.web.auth/AuthPrincipal :subject |bob :roles ([] |user) :issued-at-ms now-ms :expires-at-ms (+ now-ms 3600000) :session-id |sess-stats-b
+                  tok-a $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-alice
+                  tok-b $ .unwrap $ calcit.web.auth/sign-jwt-hs256 (:jwt-secret cfg) p-bob
+                  mk-em $ fn (id name score color)
+                    fn-type $ Fn Number String Number String $ -> (Map String unionid.wire/UnidValue)
+                    {}
+                      |id $ unionid.wire/unid-int id
+                      |owner_username $ unionid.wire/unid-text |alice
+                      |name $ unionid.wire/unid-text name
+                      |score $ unionid.wire/unid-int score
+                      |color $ unionid.wire/unid-text color
+                      |note $ unionid.wire/unid-text |
+                      |created_at_ms $ unionid.wire/unid-int now-ms
+                  mk-mood $ fn (id eid ename ecolor score ts)
+                    fn-type $ Fn Number Number String String Number Number $ -> (Map String unionid.wire/UnidValue)
+                    {}
+                      |id $ unionid.wire/unid-int id
+                      |owner_username $ unionid.wire/unid-text |alice
+                      |emotion_id $ unionid.wire/unid-int eid
+                      |emotion_name $ unionid.wire/unid-text ename
+                      |emotion_color $ unionid.wire/unid-text ecolor
+                      |score $ unionid.wire/unid-int score
+                      |note $ unionid.wire/unid-text |entry
+                      |logged_at_ms $ unionid.wire/unid-int ts
+                  alice-ems $ [] (mk-em 1 |Calm 2 |#16a34a) (mk-em 2 |Joy 5 |#2563eb) (mk-em 3 |Tired -2 |#9333ea)
+                  alice-moods $ [] (mk-mood 101 2 |Joy |#2563eb 5 now-ms) (mk-mood 102 2 |Joy |#2563eb 5 now-ms)
+                    mk-mood 103 2 |Joy |#2563eb 5 $ - now-ms $ * 2 day-ms
+                    mk-mood 104 1 |Calm |#16a34a 2 $ - now-ms $ * 10 day-ms
+                  alice-store $ -> (unionid.mock/empty-mock-store)
+                    unionid.mock/with-mock-rows "|from emotions\nfilter owner_username == $owner\nsort id" ([]) alice-ems
+                    unionid.mock/with-mock-rows "|from moods\nfilter owner_username == $owner\nsort -logged_at_ms" ([]) alice-moods
+                  bob-store $ -> (unionid.mock/empty-mock-store)
+                    unionid.mock/with-mock-rows "|from emotions\nfilter owner_username == $owner\nsort id" ([]) ([])
+                    unionid.mock/with-mock-rows "|from moods\nfilter owner_username == $owner\nsort -logged_at_ms" ([]) ([])
+                  body-text $ fn (resp)
+                    fn-type $ Fn HttpResponse $ -> String
+                    match (:body resp)
+                      (:text s) s
+                      _ |
+                  fetch-stats $ fn (backend tok)
+                    fn-type $ Fn UnidBackend String (-> app.wasi.domain/MoodStats) (:features :io)
+                    let
+                        req $ HttpRequest :method (HttpMethod :get) :path |/api/stats :headers
+                          [] $ calcit.web.http/make-header |authorization $ str "|Bearer " tok
+                          , :body $ HttpBody :empty
+                        resp $ .unwrap $ app.wasi.http/handle-request-with-backend cfg backend req
+                      assert= (assert-type 200 UInt16) (:status resp)
+                      .unwrap $ app.wasi.domain/json->stats $ .unwrap
+                        json:parse $ body-text resp
+                  a-stats $ fetch-stats (unionid.client/mock-backend alice-store) tok-a
+                  b-stats $ fetch-stats (unionid.client/mock-backend bob-store) tok-b
+                  a-by-em $ :by-emotion a-stats
+                  a-daily $ :daily-counts a-stats
+                  b-daily $ :daily-counts b-stats
+                  top-em $ .unwrap $ .get a-by-em 0
+                  second-em $ .unwrap $ .get a-by-em 1
+                  third-em $ .unwrap $ .get a-by-em 2
+                  today-bucket $ .unwrap $ .get a-daily 13
+                  d2-bucket $ .unwrap $ .get a-daily 11
+                  d10-bucket $ .unwrap $ .get a-daily 3
+                  b-today $ .unwrap $ .get b-daily 13
+                assert= 4 $ :total-count a-stats
+                assert= 3 $ :total-emotions a-stats
+                assert= 3 $ :last-7d-count a-stats
+                assert= 4 $ :last-30d-count a-stats
+                assert= 2 $ :emotion-id top-em
+                assert= 3 $ :count top-em
+                assert= 75 $ :share top-em
+                assert= 1 $ :emotion-id second-em
+                assert= 1 $ :count second-em
+                assert= 25 $ :share second-em
+                assert= 3 $ :emotion-id third-em
+                assert= 0 $ :count third-em
+                assert= 0 $ :share third-em
+                assert= 14 $ .len a-daily
+                assert= 2 $ :count today-bucket
+                assert= 1 $ :count d2-bucket
+                assert= 1 $ :count d10-bucket
+                assert= 0 $ :total-count b-stats
+                assert= 0 $ :total-emotions b-stats
+                assert= 14 $ .len b-daily
+                assert= 0 $ :count b-today
               :tags $ #{} :io
         'handle-request $ %{} 'CodeEntry
           :code $ quote $ defn handle-request (req)
@@ -4831,6 +5073,12 @@
                 do
                   reset! *states $ update-state-tree @*states cursor next-state
                   render-app!
+              (:jump-history-emotion eid)
+                do
+                  reset! *states $ update-state-tree @*states ([] :history :filter-emotion-id)
+                    state-value $ Some eid
+                  reset! *store $ apply-draft-op @*store $ WebOp :set-tab (TabKind :history)
+                  render-app!
               (:submit-auth) (handle-submit-auth!)
               (:logout) (handle-logout!)
               (:submit-mood) (handle-submit-mood!)
@@ -5044,9 +5292,7 @@
           :code $ quote $ defn render-app! ()
             fn-type $ Fn (-> Unit) (:features :io :js-ffi :state)
             let
-                root-states $ bind-states-op @*states $ fn (cursor next-state)
-                  fn-type $ Fn (List CoordKey) StateValue (-> WebOp) (:features :state)
-                  WebOp :states cursor next-state
+                root-states $ bind-states-value-op @*states $ fn (cursor next-state) (WebOp :states cursor next-state)
               render-with! (mount-target)
                 fn () $ comp-app root-states @*store
                 , dispatch!
@@ -5063,13 +5309,13 @@
         quote $ ns app.wasi.web $ :require
           app.wasi.domain :refer $ AuthUser EmotionRecord HealthInfo MoodRecord MoodStats
           app.wasi.web-api :refer $ create-emotion! create-mood! delete-emotion! delete-mood! fetch-emotions! fetch-health! fetch-me! fetch-moods! fetch-stats! submit-auth! submit-logout! update-emotion!
-          app.wasi.web-types :refer $ AppStore WebOp apply-draft-op initial-store
+          app.wasi.web-types :refer $ AppStore TabKind WebOp apply-draft-op initial-store
           app.wasi.web-ui :refer $ comp-app
           respo.core :refer $ clear-cache! render-with!
           respo.dom :refer $ DomElement
           respo.ffi.browser :refer $ query-selector
           respo.cursor :refer $ update-state-tree
-          respo.hooks :refer $ bind-states-op
+          respo.hooks :refer $ bind-states-value-op
           respo.schema :refer $ CoordKey StateValue state-value
     'app.wasi.web-api $ %{} 'FileEntry
       :defs $ {}
@@ -5412,7 +5658,7 @@
           :code $ quote $ defenum TabKind (:log) (:history) (:tags) (:stats) (:account)
           :schema $ quote EnumDef
         'WebOp $ %{} 'CodeEntry
-          :code $ quote $ defenum WebOp (:set-auth-mode AuthMode) (:set-username String) (:set-password String) (:set-invite-code String) (:set-nickname String) (:submit-auth) (:logout) (:set-tab TabKind) (:select-emotion Number) (:set-mood-note String) (:submit-mood) (:delete-mood Number)
+          :code $ quote $ defenum WebOp (:set-auth-mode AuthMode) (:set-username String) (:set-password String) (:set-invite-code String) (:set-nickname String) (:submit-auth) (:logout) (:set-tab TabKind) (:jump-history-emotion Number) (:select-emotion Number) (:set-mood-note String) (:submit-mood) (:delete-mood Number)
             :states (List CoordKey) StateValue
             :set-tag-name String
             :set-tag-score Number
@@ -5469,42 +5715,47 @@
     'app.wasi.web-ui $ %{} 'FileEntry
       :defs $ {}
         'build-bar-rows-loop $ %{} 'CodeEntry
-          :code $ quote $ defn build-bar-rows-loop (items max-cnt idx n acc)
-            fn-type $ Fn (List EmotionStat) Number Number Number (List ChildPair)
+          :code $ quote $ defn build-bar-rows-loop (items max-cnt show-zero? idx n acc)
+            fn-type $ Fn (List EmotionStat) Number Bool Number Number (List ChildPair)
               -> $ List ChildPair
             if (>= idx n) acc $ match (.get items idx)
               (:none) acc
               (:some st)
-                let
-                    pct $ if (<= max-cnt 0) 0 $ round
-                      *
-                        / (:count st) max-cnt
-                        , 100
-                    row $ keyed-element
-                      str |bar- $ :emotion-id st
-                      div
-                        {} $ :class-name |bar-row
-                        div
-                          {} $ :class-name |row-between
+                if
+                  and (not show-zero?)
+                    = (:count st) 0
+                  recur items max-cnt show-zero? (+ idx 1) n acc
+                  let
+                      pct $ if (<= max-cnt 0) 0 $ round
+                        *
+                          / (:count st) max-cnt
+                          , 100
+                      row $ keyed-element
+                        str |bar- $ :emotion-id st
+                        button
+                          {} (:type |button) (:class-name |bar-row-btn) (:title "|点击跳转时间轴按此标签筛选")
+                            :on-click $ on-op $ WebOp :jump-history-emotion (:emotion-id st)
                           div
-                            {} $ :class-name |row-wrap
-                            span $ {} (:class-name |color-dot)
-                              :style $ {} $ :background-color (:color st)
-                            span $ {}
-                              :inner-text $ :name st
-                              :style $ {} (:font-weight |600) (:font-size |14px)
-                            span $ {} (:class-name |score-badge)
-                              :inner-text $ format-score $ :score st
-                          span $ {} (:class-name |card-sub)
-                            :inner-text $ str (:count st) "| 次"
-                        div
-                          {} $ :class-name |bar-track
-                          div $ {} (:class-name |bar-fill)
-                            :style $ {}
-                              :width $ str pct |%
-                              :background-color $ :color st
-                  recur items max-cnt (+ idx 1) n $ .append acc row
-          :schema $ quote $ Fn (List EmotionStat) Number Number Number (List ChildPair)
+                            {} $ :class-name |row-between
+                            div
+                              {} $ :class-name |row-wrap
+                              span $ {} (:class-name |color-dot)
+                                :style $ {} $ :background-color (:color st)
+                              span $ {}
+                                :inner-text $ :name st
+                                :style $ {} (:font-weight |600) (:font-size |14px)
+                              span $ {} (:class-name |score-badge)
+                                :inner-text $ format-score $ :score st
+                            span $ {} (:class-name |card-sub)
+                              :inner-text $ str (:count st) "| 次 · " (:share st) |%
+                          div
+                            {} $ :class-name |bar-track
+                            div $ {} (:class-name |bar-fill)
+                              :style $ {}
+                                :width $ str pct |%
+                                :background-color $ :color st
+                    recur items max-cnt show-zero? (+ idx 1) n $ .append acc row
+          :schema $ quote $ Fn (List EmotionStat) Number Bool Number Number (List ChildPair)
             -> $ List ChildPair
         'build-emotion-tiles-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-emotion-tiles-loop (emotions sel-id idx n acc)
@@ -5554,14 +5805,7 @@
                       button
                         {}
                           :class-name $ if active? "|chip chip-active" |chip
-                          :on-click $ fn (_e d!)
-                            fn-type $ Fn RespoEvent
-                              Fn WebOp (-> Unit) (:features :io :state)
-                              -> Unit
-                              :features :io :state
-                            .set! filter-slot
-                              Some $ :id em
-                              , d!
+                          :on-click $ on-set-click filter-slot $ Some (:id em)
                         span $ {} (:class-name |color-dot)
                           :style $ {} $ :background-color (:color em)
                         <> $ :name em
@@ -5609,6 +5853,45 @@
                   recur moods busy? show-delete? (+ idx 1) limit $ .append acc card
           :schema $ quote $ Fn (List MoodRecord) Bool Bool Number Number (List ChildPair)
             -> $ List ChildPair
+        'build-rhythm-cols-loop $ %{} 'CodeEntry $ :code
+          quote $ defn build-rhythm-cols-loop (items max-cnt idx n acc)
+            fn-type $ Fn (List DailyStat) Number Number Number (List ChildPair)
+              -> $ List ChildPair
+            if (>= idx n) acc $ match (.get items idx)
+              (:none) acc
+              (:some ds)
+                let
+                    cnt $ :count ds
+                    today? $ = idx $ - n 1
+                    pct $ if (<= max-cnt 0) 0 $ round
+                      * (/ cnt max-cnt) 100
+                    bar-h $ if (<= cnt 0) |4px $ if (< pct 10) |10% (str pct |%)
+                    day-label $ match
+                      .get
+                        .split (:label ds) |-
+                        , 1
+                      (:some d) d
+                      (:none) (:label ds)
+                    bar-class $ cond
+                        <= cnt 0
+                        , |rhythm-bar-empty
+                      today? "|rhythm-bar rhythm-bar-today"
+                      true |rhythm-bar
+                    col $ keyed-element
+                      str |day- $ :date ds
+                      div
+                        {}
+                          :class-name $ if today? "|rhythm-col rhythm-col-today" |rhythm-col
+                          :title $ str (:date ds) "| · " cnt "| 条记录"
+                        span $ {} (:class-name |rhythm-count)
+                          :inner-text $ if (> cnt 0) (str cnt) |
+                        div
+                          {} $ :class-name |rhythm-track
+                          div $ {} (:class-name bar-class)
+                            :style $ {} $ :height bar-h
+                        span $ {} (:class-name |rhythm-date)
+                          :inner-text $ if today? "|今" day-label
+                  recur items max-cnt (+ idx 1) n $ .append acc col
         'build-score-chips-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-score-chips-loop (scores active-score idx n acc)
             fn-type $ Fn (List Number) Number Number Number (List ChildPair)
@@ -5726,26 +6009,32 @@
           :schema $ quote $ Fn AppStore AuthUser (-> Element)
         'comp-app $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-app (states store)
-            div
-              {} $ :class-name |app-shell
-              comp-topbar store
-              comp-banners store
-              if (:bootstrapping? store)
-                div $ {} (:class-name "|card empty-state") (:inner-text "|正在恢复会话...")
-                match (:user store)
-                  (:none) (comp-auth-panel store)
-                  (:some user)
-                    div
-                      {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
-                      match (:active-tab store)
-                        (:log) (comp-log-tab store)
-                        (:history)
-                          comp-history-tab (>> states :history) store
-                        (:tags) (comp-tags-tab store)
-                        (:stats) (comp-stats-tab store)
-                        (:account) (comp-account-tab store user)
-                      comp-mobile-tabbar store
-          :schema $ quote $ Fn States AppStore (-> Component) (:features :js-ffi :state)
+            let
+                scroll $ use-window-scroll (>> states :window-scroll)
+                  .with-sticky-threshold (scroll-options) 220
+              div
+                {} $ :class-name |app-shell
+                .ui scroll
+                comp-topbar store
+                comp-banners store
+                if (:bootstrapping? store)
+                  div $ {} (:class-name "|card empty-state") (:inner-text "|正在恢复会话...")
+                  match (:user store)
+                    (:none) (comp-auth-panel store)
+                    (:some user)
+                      div
+                        {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
+                        match (:active-tab store)
+                          (:log) (comp-log-tab store)
+                          (:history)
+                            comp-history-tab (>> states :history) store
+                          (:tags) (comp-tags-tab store)
+                          (:stats)
+                            comp-stats-tab (>> states :stats) store
+                          (:account) (comp-account-tab store user)
+                        comp-mobile-tabbar store
+                comp-back-top scroll $ Some $ ButtonOptions :kind None :type None :disabled None :on-click None :class-name (Some |pumila-back-top) :style None
+          :schema $ quote $ Fn States AppStore (-> Component) (:features :io :js-ffi :state)
         'comp-auth-panel $ %{} 'CodeEntry
           :code $ quote $ defn comp-auth-panel (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
@@ -5870,12 +6159,7 @@
                   {}
                     :class-name $ if (.none? filter-opt) "|chip chip-active" |chip
                     :inner-text "|全部"
-                    :on-click $ fn (_e d!)
-                      fn-type $ Fn RespoEvent
-                        Fn WebOp (-> Unit) (:features :io :state)
-                        -> Unit
-                        :features :io :state
-                      .reset! filter-slot d!
+                    :on-click $ on-reset-click filter-slot
                 chips $ build-filter-chips-loop (:emotions store) filter-slot 0
                   .len $ :emotions store
                   [] all-chip
@@ -5994,48 +6278,103 @@
                   span $ {} $ :inner-text "|我的"
           :schema $ quote $ Fn AppStore (-> Element)
         'comp-stats-tab $ %{} 'CodeEntry
-          :code $ quote $ defn comp-stats-tab (store)
-            fn-type $ Fn AppStore $ -> Element
+          :code $ quote $ defn comp-stats-tab (states store)
+            fn-type $ Fn States AppStore (-> Element) (:features :js-ffi :state)
             match (:stats store)
               (:none)
                 div $ {} (:class-name "|card empty-state") (:inner-text "|正在统计中...")
               (:some st)
                 let
                     by-em $ :by-emotion st
+                    daily $ :daily-counts st
                     max-c $ max-stat-count-loop by-em 0 (.len by-em) 0
+                    active-tags $ count-active-emotions-loop by-em 0 (.len by-em) 0
+                    has-unused? $ < active-tags $ .len by-em
+                    show-zero-toggle $ use-toggle (>> states :show-zero-tags) false
+                    show-zero? $ or (.on? show-zero-toggle) (= active-tags 0)
+                    max-daily $ max-daily-count-loop daily 0 (.len daily) 0
+                    daily-summary $ sum-daily-active-loop daily 0 (.len daily) 0 0
+                    active-days $ .unwrap-or (.get daily-summary 0) 0
+                    daily-total $ .unwrap-or (.get daily-summary 1) 0
+                    first-label $ match (.get daily 0)
+                      (:some d) (:label d)
+                      (:none) |
+                    last-label $ match
+                      .get daily $ - (.len daily) 1
+                      (:some d) (:label d)
+                      (:none) |
                   div
-                    {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
+                    {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |16px)
                     div
                       {} $ :class-name |kpi-grid
                       div
                         {} $ :class-name |kpi-card
-                        span $ {} (:class-name |kpi-label) (:inner-text "|总手账")
+                        span $ {} (:class-name |kpi-label) (:inner-text "|总记录数")
                         span $ {} (:class-name |kpi-value)
                           :inner-text $ str $ :total-count st
+                        span $ {} (:class-name |kpi-sub)
+                          :inner-text $ str "|平均心境 " $ :avg-score st
                       div
                         {} $ :class-name |kpi-card
-                        span $ {} (:class-name |kpi-label) (:inner-text "|平均心境")
-                        span $ {} (:class-name |kpi-value)
-                          :inner-text $ str $ :avg-score st
-                      div
-                        {} $ :class-name |kpi-card
-                        span $ {} (:class-name |kpi-label) (:inner-text "|近7天")
+                        span $ {} (:class-name |kpi-label) (:inner-text "|近 7 天")
                         span $ {} (:class-name |kpi-value)
                           :inner-text $ str $ :last-7d-count st
+                        span $ {} (:class-name |kpi-sub) (:inner-text "|本周节奏")
                       div
                         {} $ :class-name |kpi-card
-                        span $ {} (:class-name |kpi-label) (:inner-text "|近30天")
+                        span $ {} (:class-name |kpi-label) (:inner-text "|近 30 天")
                         span $ {} (:class-name |kpi-value)
                           :inner-text $ str $ :last-30d-count st
+                        span $ {} (:class-name |kpi-sub) (:inner-text "|月度累计")
+                      div
+                        {} $ :class-name |kpi-card
+                        span $ {} (:class-name |kpi-label) (:inner-text "|常用标签数")
+                        span $ {} (:class-name |kpi-value)
+                          :inner-text $ str active-tags
+                        span $ {} (:class-name |kpi-sub)
+                          :inner-text $ str "|共 " (:total-emotions st) "| 个标签"
                     div
-                      {} $ :class-name |card
-                      div $ {} (:class-name |card-title) (:inner-text "|各状态标签分布")
-                      if (.empty? by-em)
-                        div $ {} (:class-name |empty-state) (:inner-text "|暂无情绪分布数据")
-                        keyed->
-                          {} $ :class-name |bar-list
-                          build-bar-rows-loop by-em max-c 0 (.len by-em) ([])
-          :schema $ quote $ Fn AppStore (-> Element)
+                      {} $ :class-name |stats-grid
+                      div
+                        {} $ :class-name |card
+                        div
+                          {} $ :class-name |row-between
+                          div ({})
+                            div $ {} (:class-name |card-title) (:inner-text "|标签 / 情绪分布")
+                            div $ {} (:class-name |card-sub) (:inner-text "|点击任意标签跳转到时间轴筛选")
+                          if has-unused?
+                            button $ {} (:type |button)
+                              :class-name $ if (.on? show-zero-toggle) "|chip chip-active" |chip
+                              :inner-text $ if (.on? show-zero-toggle) "|隐藏未使用" "|显示全部标签"
+                              :on-click $ on-toggle-click show-zero-toggle
+                            span $ {}
+                        if (.empty? by-em)
+                          div $ {} (:class-name |empty-state) (:inner-text "|暂无情绪分布数据")
+                          keyed->
+                            {} $ :class-name |bar-list
+                            build-bar-rows-loop by-em max-c show-zero? 0 (.len by-em) ([])
+                      div
+                        {} $ :class-name |card
+                        div
+                          {} $ :class-name |row-between
+                          div ({})
+                            div $ {} (:class-name |card-title) (:inner-text "|近 14 天记录节律")
+                            div $ {} (:class-name |card-sub)
+                              :inner-text $ str "|活跃 " active-days "| / 14 天 · 共 " daily-total "| 条"
+                          span $ {} (:class-name |pill)
+                            :inner-text $ str first-label "| ~ " last-label
+                        if (.empty? daily)
+                          div $ {} (:class-name |empty-state) (:inner-text "|暂无近期节律数据")
+                          div
+                            {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |10px)
+                            keyed->
+                              {} $ :class-name |rhythm-chart
+                              build-rhythm-cols-loop daily max-daily 0 (.len daily) ([])
+                            div
+                              {} $ :class-name |rhythm-footer
+                              span $ {} $ :inner-text "|悬停柱条查看具体日期与条数"
+                              span $ {} $ :inner-text (str "|单日峰值 " max-daily "| 条")
+          :schema $ quote $ Fn States AppStore (-> Element) (:features :js-ffi :state)
         'comp-tags-tab $ %{} 'CodeEntry
           :code $ quote $ defn comp-tags-tab (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
@@ -6144,7 +6483,7 @@
                         :class-name $ if
                           tab-eq? tab $ TabKind :stats
                           , "|nav-btn nav-btn-active" |nav-btn
-                        :inner-text "|洞察"
+                        :inner-text "|统计"
                         :on-click $ on-op $ WebOp :set-tab (TabKind :stats)
                       button $ {}
                         :class-name $ if
@@ -6153,6 +6492,16 @@
                         :inner-text "|我的"
                         :on-click $ on-op $ WebOp :set-tab (TabKind :account)
           :schema $ quote $ Fn AppStore (-> Element)
+        'count-active-emotions-loop $ %{} 'CodeEntry $ :code
+          quote $ defn count-active-emotions-loop (items idx n acc)
+            fn-type $ Fn (List EmotionStat) Number Number Number $ -> Number
+            if (>= idx n) acc $ match (.get items idx)
+              (:none) acc
+              (:some item)
+                recur items (+ idx 1) n $ if
+                  > (:count item) 0
+                  + acc 1
+                  , acc
         'filter-moods-by-emotion-loop $ %{} 'CodeEntry
           :code $ quote $ defn filter-moods-by-emotion-loop (moods eid idx n acc)
             fn-type $ Fn (List MoodRecord) Number Number Number (List MoodRecord)
@@ -6211,6 +6560,15 @@
                 yr $ if (<= mo 2) (+ y 1) y
               str yr |- (pad2 mo) |- (pad2 d) "| " (pad2 hh) |: $ pad2 mm
           :schema $ quote $ Fn Number (-> String)
+        'max-daily-count-loop $ %{} 'CodeEntry $ :code
+          quote $ defn max-daily-count-loop (items idx n best)
+            fn-type $ Fn (List DailyStat) Number Number Number $ -> Number
+            if (>= idx n) best $ match (.get items idx)
+              (:none) best
+              (:some item)
+                let
+                    c $ :count item
+                  recur items (+ idx 1) n $ if (> c best) c best
         'max-stat-count-loop $ %{} 'CodeEntry
           :code $ quote $ defn max-stat-count-loop (items idx n best)
             fn-type $ Fn (List EmotionStat) Number Number Number $ -> Number
@@ -6258,6 +6616,18 @@
           :code $ quote $ def score-options
             [] -5 -4 -3 -2 -1 0 1 2 3 4 5
           :schema $ quote $ List Number
+        'sum-daily-active-loop $ %{} 'CodeEntry $ :code
+          quote $ defn sum-daily-active-loop (items idx n active-days total)
+            fn-type $ Fn (List DailyStat) Number Number Number Number $ -> (List Number)
+            if (>= idx n) ([] active-days total)
+              match (.get items idx)
+                (:none) ([] active-days total)
+                (:some item)
+                  let
+                      c $ :count item
+                    recur items (+ idx 1) n
+                      if (> c 0) (+ active-days 1) active-days
+                      + total c
         'tab-eq? $ %{} 'CodeEntry
           :code $ quote $ defn tab-eq? (a b)
             fn-type $ Fn TabKind TabKind $ -> Bool
@@ -6275,9 +6645,11 @@
           :schema $ quote $ Fn TabKind (-> String)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.wasi.web-ui $ :require
-          app.wasi.domain :refer $ AuthUser EmotionRecord EmotionStat MoodRecord MoodStats
+          app.wasi.domain :refer $ AuthUser DailyStat EmotionRecord EmotionStat MoodRecord MoodStats
           app.wasi.web-types :refer $ AppStore AuthMode TabKind WebOp
           respo.core :refer $ <> >> button defcomp div input keyed-> keyed-element span textarea
-          respo.hooks :refer $ StateSlot use-state
+          respo.hooks :refer $ StateSlot on-reset-click on-set-click on-toggle-click scroll-options use-state use-toggle use-window-scroll
           respo.schema :refer $ ChildPair Component Element RespoEvent States
+          respo-ui.comp :refer $ comp-back-top
+          respo-ui.schema :refer $ ButtonOptions
           app.wasi.web-api :refer $ open-qr-login-modal! open-qr-scan-modal!
