@@ -8,11 +8,12 @@
     |Respo/respo-feather.calcit |0.6.33
     |Respo/respo-message.calcit |0.5.0
     |Respo/respo-ui.calcit |0.17.0
+    |Respo/respo-webmcp.calcit |0.1.0
     |Respo/respo.calcit |0.21.1
     |calcit-lang/calcit-wss |0.3.13
     |calcit-lang/calcit.std |0.8.0
     |calcit-lang/calcit.web |0.6.0
-    |calcit-lang/js-ffi |0.2.57
+    |calcit-lang/js-ffi |0.2.58
     |calcit-lang/memof |0.0.72
     |calcit-lang/recollect |0.5.2
     |calcit-lang/unionid.calcit |0.4.0

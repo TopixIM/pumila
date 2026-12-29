@@ -6009,17 +6009,20 @@
                   match (:user store)
                     (:none) (comp-auth-panel store)
                     (:some user)
-                      div
-                        {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
-                        match (:active-tab store)
-                          (:log) (comp-log-tab store)
-                          (:history)
-                            comp-history-tab (>> states :history) store
-                          (:tags) (comp-tags-tab store)
-                          (:stats)
-                            comp-stats-tab (>> states :stats) store
-                          (:account) (comp-account-tab store user)
-                        comp-mobile-tabbar store
+                      let
+                          webmcp-hook $ use-pumila-webmcp store
+                        div
+                          {} $ :style $ {} (:display |flex) (:flex-direction |column) (:gap |14px)
+                          .ui webmcp-hook
+                          match (:active-tab store)
+                            (:log) (comp-log-tab store)
+                            (:history)
+                              comp-history-tab (>> states :history) store
+                            (:tags) (comp-tags-tab store)
+                            (:stats)
+                              comp-stats-tab (>> states :stats) store
+                            (:account) (comp-account-tab store user)
+                          comp-mobile-tabbar store
                 comp-back-top scroll $ Some $ ButtonOptions :kind None :type None :disabled None :on-click None :class-name (Some |pumila-back-top) :style None
           :schema $ quote $ Fn States AppStore (-> Component) (:features :io :js-ffi :state)
         'comp-auth-panel $ %{} 'CodeEntry
@@ -6640,3 +6643,303 @@
           respo-ui.comp :refer $ comp-back-top
           respo-ui.schema :refer $ ButtonOptions
           app.wasi.web-api :refer $ open-qr-login-modal! open-qr-scan-modal!
+          app.wasi.webmcp :refer $ use-pumila-webmcp
+    'app.wasi.webmcp $ %{} 'FileEntry
+      :defs $ {}
+        '*live-store $ %{} 'CodeEntry
+          :code $ quote $ defref *live-store initial-store
+          :schema $ quote $ Ref AppStore
+        'PumilaWebMcpProvider $ %{} 'CodeEntry
+          :code $ quote $ defstruct PumilaWebMcpProvider (:impls WebMcpProvider)
+            :store-ref $ Ref AppStore
+          :schema $ quote StructDef
+          :tests $ [] $ %{} 'TestEntry (:name |provider-register-invoke-unregister)
+            :code $ quote $ let
+                em-calm $ EmotionRecord :id 1 :owner-username |alice :name |Calm :score 2 :color |#2563eb :note "|steady focus" :created-at-ms 1000
+                em-focus $ EmotionRecord :id 2 :owner-username |alice :name |Focus :score 3 :color |#16a34a :note "|deep work" :created-at-ms 2000
+                m1 $ MoodRecord :id 10 :owner-username |alice :emotion-id 1 :emotion-name |Calm :emotion-color |#2563eb :score 2 :note "|morning coffee walk" :logged-at-ms 10000
+                m2 $ MoodRecord :id 11 :owner-username |alice :emotion-id 2 :emotion-name |Focus :emotion-color |#16a34a :score 3 :note "|shipped webmcp pilot" :logged-at-ms 20000
+                m3 $ MoodRecord :id 12 :owner-username |alice :emotion-id 1 :emotion-name |Calm :emotion-color |#2563eb :score 2 :note "|evening reading" :logged-at-ms 30000
+                sample-store $ -> initial-store
+                  assoc :emotions $ [] em-calm em-focus
+                  assoc :moods $ [] m1 m2 m3
+                store-ref $ ref sample-store
+                provider $ PumilaWebMcpProvider :store-ref store-ref
+              register-provider! provider
+              let
+                  names $ registered-tool-names
+                assert= (.includes? names |pumila_list_notes) true
+                assert= (.includes? names |pumila_list_tags) true
+                assert= (.includes? names |pumila_search_notes) true
+              match
+                invoke-local-tool! |pumila_list_notes $ {}
+                (:ok payload)
+                  match (json:parse payload)
+                    (:ok doc)
+                      match doc
+                        (:object obj)
+                          do
+                            assert= (.get obj |count)
+                              Some $ JsonValue :number 3
+                            assert= (.includes? payload "|morning coffee walk") true
+                            assert= (.includes? payload |Calm) true
+                            assert= (.includes? payload |10000) true
+                        _ $ raise "|expected JSON object for list_notes"
+                    (:err msg) (raise msg)
+                (:err msg) (raise msg)
+              match
+                invoke-local-tool! |pumila_list_notes $ {} $ |tag (JsonValue :string |Calm)
+                (:ok payload)
+                  match (json:parse payload)
+                    (:ok doc)
+                      match doc
+                        (:object obj)
+                          assert= (.get obj |count)
+                            Some $ JsonValue :number 2
+                        _ $ raise "|expected JSON object for filtered list_notes"
+                    (:err msg) (raise msg)
+                (:err msg) (raise msg)
+              match
+                invoke-local-tool! |pumila_list_notes $ {} $ |limit (JsonValue :number 1)
+                (:ok payload)
+                  match (json:parse payload)
+                    (:ok doc)
+                      match doc
+                        (:object obj)
+                          assert= (.get obj |count)
+                            Some $ JsonValue :number 1
+                        _ $ raise "|expected JSON object for limited list_notes"
+                    (:err msg) (raise msg)
+                (:err msg) (raise msg)
+              assert=
+                invoke-local-tool! |pumila_list_notes $ {} $ |limit (JsonValue :number -1)
+                Result :err "|limit must be >= 0"
+              match
+                invoke-local-tool! |pumila_list_tags $ {}
+                (:ok payload)
+                  match (json:parse payload)
+                    (:ok doc)
+                      match doc
+                        (:object obj)
+                          do
+                            assert= (.get obj |count)
+                              Some $ JsonValue :number 2
+                            assert= (.includes? payload |Calm) true
+                            assert= (.includes? payload |Focus) true
+                        _ $ raise "|expected JSON object for list_tags"
+                    (:err msg) (raise msg)
+                (:err msg) (raise msg)
+              match
+                invoke-local-tool! |pumila_search_notes $ {} $ |query (JsonValue :string |coffee)
+                (:ok payload)
+                  match (json:parse payload)
+                    (:ok doc)
+                      match doc
+                        (:object obj)
+                          do
+                            assert= (.get obj |count)
+                              Some $ JsonValue :number 1
+                            assert= (.includes? payload "|morning coffee walk") true
+                        _ $ raise "|expected JSON object for search_notes"
+                    (:err msg) (raise msg)
+                (:err msg) (raise msg)
+              assert=
+                invoke-local-tool! |pumila_search_notes $ {} $ |query (JsonValue :string "|   ")
+                Result :err "|query must not be empty"
+              reset! store-ref $ assoc sample-store :moods $ []
+              match
+                invoke-local-tool! |pumila_list_notes $ {}
+                (:ok payload)
+                  match (json:parse payload)
+                    (:ok doc)
+                      match doc
+                        (:object obj)
+                          assert= (.get obj |count)
+                            Some $ JsonValue :number 0
+                        _ $ raise "|expected JSON object for updated list_notes"
+                    (:err msg) (raise msg)
+                (:err msg) (raise msg)
+              unregister-provider! provider
+              assert=
+                invoke-local-tool! |pumila_list_notes $ {}
+                Result :err "|WebMCP tool not found: pumila_list_notes"
+            :tags $ #{} :unit
+        'PumilaWebMcpProvider-WebMcpProvider $ %{} 'CodeEntry
+          :code $ quote $ defimpl PumilaWebMcpProvider WebMcpProvider
+            .webmcp-tools $ fn (self)
+              let
+                  store-ref $ :store-ref self
+                [] (make-list-notes-tool store-ref) (make-list-tags-tool store-ref) (make-search-notes-tool store-ref)
+          :schema $ quote Impl
+        'count-tag-usage $ %{} 'CodeEntry
+          :code $ quote $ defn count-tag-usage (moods emotion-id)
+            fn-type $ Fn (List MoodRecord) Number $ -> Number
+            .len $ filter moods $ fn (m)
+              = (:emotion-id m) emotion-id
+          :schema $ quote $ Fn (List MoodRecord) Number (-> Number)
+        'list-notes-from-store $ %{} 'CodeEntry
+          :code $ quote $ defn list-notes-from-store (store args)
+            fn-type $ Fn AppStore (Map String JsonValue)
+              -> $ Result String String
+            match (json-opt-string args |tag)
+              (:err msg) (Result :err msg)
+              (:ok maybe-tag)
+                match (json-opt-int args |limit)
+                  (:err msg) (Result :err msg)
+                  (:ok maybe-limit)
+                    let
+                        filtered $ match maybe-tag
+                          (:none) (:moods store)
+                          (:some raw-tag)
+                            let
+                                trimmed $ .trim raw-tag "| "
+                              if
+                                = (.len trimmed) 0
+                                :moods store
+                                filter (:moods store)
+                                  fn (m)
+                                    = (:emotion-name m) trimmed
+                      match maybe-limit
+                        (:none)
+                          Result :ok $ json:stringify $ JsonValue :object
+                            {}
+                              |count $ JsonValue :number $ .len filtered
+                              |notes $ JsonValue :array $ .map filtered note-summary->json
+                        (:some lim)
+                          if (< lim 0) (Result :err "|limit must be >= 0")
+                            let
+                                limited $ take filtered lim
+                              Result :ok $ json:stringify $ JsonValue :object
+                                {}
+                                  |count $ JsonValue :number $ .len limited
+                                  |notes $ JsonValue :array $ .map limited note-summary->json
+          :schema $ quote $ Fn AppStore (Map String JsonValue)
+            -> $ Result String String
+        'list-tags-from-store $ %{} 'CodeEntry
+          :code $ quote $ defn list-tags-from-store (store)
+            fn-type $ Fn AppStore $ -> (Result String String)
+            let
+                moods $ :moods store
+                items $ .map (:emotions store)
+                  fn (em)
+                    JsonValue :object $ {}
+                      |id $ JsonValue :number $ :id em
+                      |name $ JsonValue :string $ :name em
+                      |score $ JsonValue :number $ :score em
+                      |color $ JsonValue :string $ :color em
+                      |note $ JsonValue :string $ :note em
+                      |count $ JsonValue :number $ count-tag-usage moods (:id em)
+              Result :ok $ json:stringify $ JsonValue :object
+                {}
+                  |count $ JsonValue :number $ .len items
+                  |tags $ JsonValue :array items
+          :schema $ quote $ Fn AppStore
+            -> $ Result String String
+        'make-list-notes-tool $ %{} 'CodeEntry
+          :code $ quote $ defn make-list-notes-tool (store-ref)
+            fn-type $ Fn (Ref AppStore) (-> WebMcpTool)
+            WebMcpTool :name |pumila_list_notes :description "|List currently loaded Pumila mood notes with optional tag and limit filters." :input-schema
+              schema-object "|Optional filters for listing loaded Pumila notes"
+                {}
+                  |limit $ schema-int "|Maximum number of notes to return"
+                  |tag $ schema-string "|Filter notes by exact tag name"
+                []
+              , :annotations (read-only-annotations) :handler $ fn (args)
+                fn-type $ Fn (Map String JsonValue)
+                  -> $ Result String String
+                  :features :io :state
+                list-notes-from-store @store-ref args
+          :schema $ quote $ Fn (Ref AppStore) (-> WebMcpTool)
+        'make-list-tags-tool $ %{} 'CodeEntry
+          :code $ quote $ defn make-list-tags-tool (store-ref)
+            fn-type $ Fn (Ref AppStore) (-> WebMcpTool)
+            WebMcpTool :name |pumila_list_tags :description "|List available Pumila emotion tags and note counts from the current workspace." :input-schema
+              schema-object "|No required parameters" ({}) ([])
+              , :annotations (read-only-annotations) :handler $ fn (_args)
+                fn-type $ Fn (Map String JsonValue)
+                  -> $ Result String String
+                  :features :io :state
+                list-tags-from-store @store-ref
+          :schema $ quote $ Fn (Ref AppStore) (-> WebMcpTool)
+        'make-search-notes-tool $ %{} 'CodeEntry
+          :code $ quote $ defn make-search-notes-tool (store-ref)
+            fn-type $ Fn (Ref AppStore) (-> WebMcpTool)
+            WebMcpTool :name |pumila_search_notes :description "|Search currently loaded Pumila notes by substring match in note content or tag name." :input-schema
+              schema-object "|Search parameters for loaded Pumila notes"
+                {}
+                  |query $ schema-string "|Substring to match in note content or tag name"
+                  |limit $ schema-int "|Maximum number of matching notes to return"
+                [] |query
+              , :annotations (read-only-annotations) :handler $ fn (args)
+                fn-type $ Fn (Map String JsonValue)
+                  -> $ Result String String
+                  :features :io :state
+                search-notes-from-store @store-ref args
+          :schema $ quote $ Fn (Ref AppStore) (-> WebMcpTool)
+        'note-summary->json $ %{} 'CodeEntry
+          :code $ quote $ defn note-summary->json (m)
+            fn-type $ Fn MoodRecord $ -> JsonValue
+            JsonValue :object $ {}
+              |id $ JsonValue :number $ :id m
+              |content $ JsonValue :string $ :note m
+              |tags $ JsonValue :array $ []
+                JsonValue :string $ :emotion-name m
+              |score $ JsonValue :number $ :score m
+              |timestamp $ JsonValue :number $ :logged-at-ms m
+          :schema $ quote $ Fn MoodRecord (-> JsonValue)
+        'read-only-annotations $ %{} 'CodeEntry
+          :code $ quote $ defn read-only-annotations ()
+            fn-type $ Fn $ -> ToolAnnotations
+            -> (default-annotations) (assoc :read-only-hint true) (assoc :idempotent-hint true)
+          :schema $ quote $ Fn (-> ToolAnnotations)
+        'search-notes-from-store $ %{} 'CodeEntry
+          :code $ quote $ defn search-notes-from-store (store args)
+            fn-type $ Fn AppStore (Map String JsonValue)
+              -> $ Result String String
+            match (json-req-string args |query)
+              (:err msg) (Result :err msg)
+              (:ok raw-query)
+                let
+                    q $ .trim raw-query "| "
+                  if
+                    = (.len q) 0
+                    Result :err "|query must not be empty"
+                    match (json-opt-int args |limit)
+                      (:err msg) (Result :err msg)
+                      (:ok maybe-limit)
+                        let
+                            matched $ filter (:moods store)
+                              fn (m)
+                                or
+                                  .includes? (:note m) q
+                                  .includes? (:emotion-name m) q
+                          match maybe-limit
+                            (:none)
+                              Result :ok $ json:stringify $ JsonValue :object
+                                {}
+                                  |query $ JsonValue :string q
+                                  |count $ JsonValue :number $ .len matched
+                                  |notes $ JsonValue :array $ .map matched note-summary->json
+                            (:some lim)
+                              if (< lim 0) (Result :err "|limit must be >= 0")
+                                let
+                                    limited $ take matched lim
+                                  Result :ok $ json:stringify $ JsonValue :object
+                                    {}
+                                      |query $ JsonValue :string q
+                                      |count $ JsonValue :number $ .len limited
+                                      |notes $ JsonValue :array $ .map limited note-summary->json
+          :schema $ quote $ Fn AppStore (Map String JsonValue)
+            -> $ Result String String
+        'use-pumila-webmcp $ %{} 'CodeEntry
+          :code $ quote $ defn use-pumila-webmcp (store)
+            fn-type $ Fn AppStore (-> WebMcpHook) (:features :state)
+            reset! *live-store store
+            use-webmcp-tools |pumila-workspace $ .webmcp-tools $ PumilaWebMcpProvider :store-ref *live-store
+          :schema $ quote $ Fn AppStore (-> WebMcpHook) (:features :state)
+      :ns $ %{} 'NsEntry $ :code
+        quote $ ns app.wasi.webmcp $ :require
+          app.wasi.domain :refer $ EmotionRecord MoodRecord json-opt-int json-opt-string json-req-string
+          app.wasi.web-types :refer $ AppStore initial-store
+          respo-webmcp.core :refer $ WebMcpHook invoke-local-tool! register-provider! registered-tool-names unregister-provider! use-webmcp-tools
+          respo-webmcp.schema :refer $ ToolAnnotations WebMcpProvider WebMcpTool default-annotations schema-int schema-object schema-string
