@@ -116,17 +116,13 @@
         'reload! $ %{} 'CodeEntry
           :code $ quote $ defn reload! ()
             let
-                show-hud! $ js-cast hud! $ Fn String (JsNullish String) (-> Unit) (:features :js-ffi)
+                show-hud! $ js-cast hud! $ Fn String String (-> Unit) (:features :js-ffi)
               if
                 or
                   .some? $ js-nullish->option client-errors
                   .some? $ js-nullish->option server-errors
                 show-hud! |error $ str client-errors &newline server-errors
-                do
-                  show-hud! |inactive $ assert-type nil $ JsNullish String
-                  clear-cache!
-                  render-app!
-                  println "|Code updated."
+                do (show-hud! |inactive |) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'render-app! $ %{} 'CodeEntry
@@ -140,13 +136,18 @@
         'simulate-login! $ %{} 'CodeEntry
           :code $ quote $ defn simulate-login! ()
             let
-                raw $ js/localStorage.getItem $ decode-map-as
-                  .unwrap $ get config/site :storage-key
-                  , 'String
+                storage-key $ match (get config/site :storage-key)
+                  (:some k) (decode-map-as k 'String)
+                  (:none) (raise "|Missing storage-key")
+                raw $ js/localStorage.getItem storage-key
               if (js-present? raw)
                 do (println "|Found storage.")
-                  dispatch! $ app.schema/RemoteOp :user/log-in $ schema/decode-credentials
-                    schema/edn->data-value $ .unwrap $ edn:parse (js-ffi.contract/expect-string |app.client/simulate-login! raw)
+                  match
+                    edn:parse $ js-ffi.contract/expect-string |app.client/simulate-login! raw
+                    (:ok parsed)
+                      dispatch! $ app.schema/RemoteOp :user/log-in $ schema/decode-credentials (schema/edn->data-value parsed)
+                    (:err err)
+                      raise $ str "|Invalid stored credentials: " err
                 println "|Found no storage."
             , &unit
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -282,7 +283,9 @@
           :code $ quote $ defcomp comp-dashboard (states router-data)
             let
                 cursor $ decode-map-as
-                  .unwrap $ get states :cursor
+                  match (get states :cursor)
+                    (:some c) c
+                    (:none) (raise "|Missing cursor")
                   List respo.schema/CoordKey
                 state $ .unwrap-or
                   app.schema/as-map-option $ get states :data
@@ -298,18 +301,13 @@
                 list-> ({})
                   -> (app.schema/as-map emotions) (.to-list)
                     .sort-by $ fn (pair)
-                      negate $ app.schema/as-score $ app.schema/read-field
-                        .unwrap $ last pair
-                        , :score
+                      let[] (_ emotion) pair $ negate $ app.schema/as-score (app.schema/read-field emotion :score)
                     .map $ fn (pair)
-                      let
-                          k $ .unwrap $ first pair
-                          emotion $ .unwrap $ last pair
-                        [] k $ comp-emotion emotion $ Some
-                          fn (e d!)
-                            d! $ app.schema/LocalOp :states cursor $ -> state (assoc :show-editor? true)
-                              assoc :emotion-id $ app.schema/read-field emotion :id
-                            , &unit
+                      let[] (k emotion) pair $ [] k $ comp-emotion emotion
+                        Some $ fn (e d!)
+                          d! $ app.schema/LocalOp :states cursor $ -> state (assoc :show-editor? true)
+                            assoc :emotion-id $ app.schema/read-field emotion :id
+                          , &unit
                 space-y 0
                 div
                   {} $ :style ui/row-parted
@@ -343,15 +341,9 @@
                   list-> ({})
                     -> (app.schema/as-map moods) (.to-list)
                       .sort-by $ fn (pair)
-                        negate $ decode-map-as
-                          app.schema/read-field
-                            .unwrap $ last pair
-                            , :time
-                          , 'Number
+                        let[] (_ mood) pair $ negate $ decode-map-as (app.schema/read-field mood :time) 'Number
                       .map $ fn (pair)
-                        let
-                            k $ .unwrap $ first pair
-                            mood $ .unwrap $ last pair
+                        let[] (k mood) pair $ let
                             emotion-id $ app.schema/lookup-field mood :emotion-id
                           [] k $ div
                             {} $ :style ui/row
@@ -455,7 +447,9 @@
           :code $ quote $ defcomp comp-emotion-form (states data)
             let
                 cursor $ decode-map-as
-                  .unwrap $ get states :cursor
+                  match (get states :cursor)
+                    (:some c) c
+                    (:none) (raise "|Missing cursor")
                   List respo.schema/CoordKey
                 form $ .unwrap-or
                   app.schema/as-map-option $ get states :data
@@ -617,16 +611,13 @@
                 list-> ({})
                   -> (app.schema/as-map emotions) (.to-list)
                     .map $ fn (pair)
-                      let
-                          k $ .unwrap $ first pair
-                          emotion $ .unwrap $ last pair
-                        [] k $ comp-emotion emotion $ Some
-                          fn (e d!)
-                            d! $ app.schema/RemoteOp :router/change $ decode-map-as
-                              {} (:name :edit-emotion)
-                                :data $ app.schema/read-field emotion :id
-                              Map Tag app.schema/DataValue
-                            , &unit
+                      let[] (k emotion) pair $ [] k $ comp-emotion emotion
+                        Some $ fn (e d!)
+                          d! $ app.schema/RemoteOp :router/change $ decode-map-as
+                            {} (:name :edit-emotion)
+                              :data $ app.schema/read-field emotion :id
+                            Map Tag app.schema/DataValue
+                          , &unit
               space-y 32
           :schema $ quote $ Fn app.schema/DataValue (-> respo.schema/Component)
       :ns $ %{} 'NsEntry $ :code
@@ -777,8 +768,8 @@
                 state $ decode-map-as
                   .unwrap-or (app.schema/lookup-field states :data) initial-state
                   Map Tag String
-                username $ .unwrap $ get state :username
-                password $ .unwrap $ get state :password
+                username $ .unwrap-or (get state :username) |
+                password $ .unwrap-or (get state :password) |
               div
                 {} $ :style $ merge ui/flex ui/center
                 div ({})
@@ -822,11 +813,11 @@
               dispatch! $ if signup?
                 app.schema/RemoteOp :user/sign-up $ app.schema/Credentials :username username :password password
                 app.schema/RemoteOp :user/log-in $ app.schema/Credentials :username username :password password
-              js/localStorage.setItem
-                decode-map-as
-                  .unwrap $ get config/site :storage-key
-                  , 'String
-                format-cirru-edn $ [] username password
+              let
+                  storage-key $ match (get config/site :storage-key)
+                    (:some k) (decode-map-as k 'String)
+                    (:none) (raise "|Missing storage-key")
+                js/localStorage.setItem storage-key $ format-cirru-edn $ [] username password
               , &unit
           :schema $ quote $ Fn String String Bool
             -> $ Fn respo.schema/RespoEvent
@@ -906,18 +897,15 @@
                     decode-map-as members $ Map app.schema/DataValue app.schema/DataValue
                     .to-list
                     .map $ fn (pair)
-                      let
-                          k $ .unwrap $ first pair
-                          username $ .unwrap $ last pair
-                        [] k $ div
-                          {} $ :style $ {} (:padding "|0 8px")
-                            :border $ str "|1px solid " $ hsl 0 0 80
-                            :border-radius |16px
-                            :margin "|0 4px"
-                          match username
-                            (Option _)
-                              span $ {}
-                            _ $ <> $ decode-map-as username 'String
+                      let[] (k username) pair $ [] k $ div
+                        {} $ :style $ {} (:padding "|0 8px")
+                          :border $ str "|1px solid " $ hsl 0 0 80
+                          :border-radius |16px
+                          :margin "|0 4px"
+                        match username
+                          (Option _)
+                            span $ {}
+                          _ $ <> $ decode-map-as username 'String
               space-y 48
               div ({})
                 button
@@ -943,9 +931,11 @@
                         -> Unit
                         :features :js-ffi
                       dispatch! $ app.schema/RemoteOp :user/log-out
-                      js-ffi.browser/storage-remove! $ decode-map-as
-                        .unwrap $ get config/site :storage-key
-                        , 'String
+                      let
+                          storage-key $ match (get config/site :storage-key)
+                            (:some k) (decode-map-as k 'String)
+                            (:none) (raise "|Missing storage-key")
+                        js-ffi.browser/storage-remove! storage-key
                       , &unit
                   <> "|Log out"
           :schema $ quote $ Fn schema/DataValue schema/DataValue (-> respo.schema/Component) (:features :js-ffi)
@@ -1117,9 +1107,7 @@
                 edn-diff/TwigVal :map $ map (.to-list m)
                   fn (pair)
                     fn-type $ Fn (Tuple DataValue DataValue) (-> edn-diff/TwigEntry)
-                    edn-diff/TwigEntry :key
-                      data-value->twig-key $ .unwrap $ first pair
-                      , :val $ data-value->twig-val $ .unwrap (last pair)
+                    let[] (k val) pair $ edn-diff/TwigEntry :key (data-value->twig-key k) :val $ data-value->twig-val val
           :schema $ quote $ Fn DataValue (-> edn-diff/TwigVal)
         'database $ %{} 'CodeEntry
           :code $ quote $ def database
@@ -1131,13 +1119,13 @@
           :code $ quote $ defn decode-credentials (raw)
             let
                 items $ decode-map-as raw $ List app.schema/DataValue
-              Credentials :username
-                decode-map-as
-                  .unwrap $ nth items 0
-                  , 'String
-                , :password $ decode-map-as
-                  .unwrap $ nth items 1
-                  , 'String
+              match (.get items 0)
+                (:some raw-u)
+                  match (.get items 1)
+                    (:some raw-p)
+                      Credentials :username (decode-map-as raw-u 'String) :password $ decode-map-as raw-p 'String
+                    (:none) (raise "|Expected 2-element credentials list")
+                (:none) (raise "|Expected 2-element credentials list")
           :schema $ quote $ Fn Input (-> Credentials) (:generics Input)
         'decode-patch-message $ %{} 'CodeEntry
           :code $ quote $ defn decode-patch-message (message)
@@ -1145,16 +1133,20 @@
               (:list items)
                 if
                   &= 2 $ .len items
-                  match
-                    .unwrap $ .get items 0
-                    (:tag kind)
-                      if (= kind |patch)
-                        match
-                          .unwrap $ .get items 1
-                          (:list raw-changes) (edn-diff/edn->twig-changes raw-changes)
-                          _ $ Result :err "|Expected patch changes list"
-                        Result :err "|Expected :patch message"
-                    _ $ Result :err "|Expected :patch tag"
+                  match (.get items 0)
+                    (:some head)
+                      match head
+                        (:tag kind)
+                          if (= kind |patch)
+                            match (.get items 1)
+                              (:some payload)
+                                match payload
+                                  (:list raw-changes) (edn-diff/edn->twig-changes raw-changes)
+                                  _ $ Result :err "|Expected patch changes list"
+                              (:none) (Result :err "|Expected patch changes list")
+                            Result :err "|Expected :patch message"
+                        _ $ Result :err "|Expected :patch tag"
+                    (:none) (Result :err "|Expected 2-element patch frame")
                   Result :err "|Expected 2-element patch frame"
               _ $ Result :err "|Expected list frame"
           :schema $ quote $ Fn EdnValue
@@ -1211,9 +1203,7 @@
                 let
                     init $ assert-type ({}) (Map DataValue DataValue)
                   foldl (.to-list entries) init $ fn (acc pair)
-                    assoc acc
-                      edn->data-value $ .unwrap $ first pair
-                      edn->data-value $ .unwrap $ last pair
+                    let[] (k val) pair $ assoc acc (edn->data-value k) (edn->data-value val)
           :schema $ quote $ Fn EdnValue (-> DataValue)
         'edn->tag-map $ %{} 'CodeEntry
           :code $ quote $ defn edn->tag-map (v)
@@ -1222,11 +1212,9 @@
                 let
                     init $ assert-type ({}) (Map Tag DataValue)
                   foldl (.to-list entries) init $ fn (acc pair)
-                    match
-                      .unwrap $ first pair
+                    let[] (k val) pair $ match k
                       (:tag t)
-                        assoc acc (to-tag t)
-                          edn->data-value $ .unwrap $ last pair
+                        assoc acc (to-tag t) (edn->data-value val)
                       _ acc
               _ $ assert-type ({}) (Map Tag DataValue)
           :schema $ quote $ Fn EdnValue
@@ -1307,31 +1295,31 @@
               (:ok edn)
                 match edn
                   (:list items)
-                    if (empty? items) (raise "|Expected non-empty operation list")
-                      match
-                        edn-op-head-name $ .unwrap $ .get items 0
-                        (:some kind)
-                          let
-                              payload $ if
-                                > (.len items) 1
-                                edn->data-value $ .unwrap $ .get items 1
-                                , None
-                            match kind
-                              |session/connect $ app.schema/ConnectionOp :session/connect
-                              |session/disconnect $ app.schema/ConnectionOp :session/disconnect
-                              |session/remove-message $ app.schema/RemoteOp :session/remove-message $ decode-map-as
-                                read-field (as-style payload) :id
-                                , 'String
-                              |user/log-in $ app.schema/RemoteOp :user/log-in $ decode-credentials payload
-                              |user/sign-up $ app.schema/RemoteOp :user/sign-up $ decode-credentials payload
-                              |user/log-out $ app.schema/RemoteOp :user/log-out
-                              |router/change $ app.schema/RemoteOp :router/change $ as-style payload
-                              |emotion/create-one $ app.schema/RemoteOp :emotion/create-one $ as-style payload
-                              |emotion/remove-one $ app.schema/RemoteOp :emotion/remove-one $ decode-map-as payload 'String
-                              |mood/create-one $ app.schema/RemoteOp :mood/create-one $ as-style payload
-                              |mood/remove-one $ app.schema/RemoteOp :mood/remove-one $ decode-map-as payload 'String
-                              _ $ raise $ str "|Unknown Pumila wire operation: " kind
-                        _ $ raise "|Expected operation tag"
+                    match (.get items 0)
+                      (:none) (raise "|Expected non-empty operation list")
+                      (:some head)
+                        match (edn-op-head-name head)
+                          (:some kind)
+                            let
+                                payload $ match (.get items 1)
+                                  (:some raw-payload) (edn->data-value raw-payload)
+                                  (:none) None
+                              match kind
+                                |session/connect $ app.schema/ConnectionOp :session/connect
+                                |session/disconnect $ app.schema/ConnectionOp :session/disconnect
+                                |session/remove-message $ app.schema/RemoteOp :session/remove-message $ decode-map-as
+                                  read-field (as-style payload) :id
+                                  , 'String
+                                |user/log-in $ app.schema/RemoteOp :user/log-in $ decode-credentials payload
+                                |user/sign-up $ app.schema/RemoteOp :user/sign-up $ decode-credentials payload
+                                |user/log-out $ app.schema/RemoteOp :user/log-out
+                                |router/change $ app.schema/RemoteOp :router/change $ as-style payload
+                                |emotion/create-one $ app.schema/RemoteOp :emotion/create-one $ as-style payload
+                                |emotion/remove-one $ app.schema/RemoteOp :emotion/remove-one $ decode-map-as payload 'String
+                                |mood/create-one $ app.schema/RemoteOp :mood/create-one $ as-style payload
+                                |mood/remove-one $ app.schema/RemoteOp :mood/remove-one $ decode-map-as payload 'String
+                                _ $ raise $ str "|Unknown Pumila wire operation: " kind
+                          _ $ raise "|Expected operation tag"
                   _ $ raise "|Expected an operation list"
           :schema $ quote $ Fn String (-> ServerOp)
           :tests $ [] $ %{} 'TestEntry (:name |wire-frame-and-nominal-roundtrip)
@@ -1352,7 +1340,10 @@
               assert= dismiss-op $ app.schema/parse-server-op $ format-cirru-edn (app.schema/remote-op-to-wire dismiss-op)
         'read-field $ %{} 'CodeEntry
           :code $ quote $ defn read-field (value field)
-            .unwrap $ lookup-field value field
+            match (lookup-field value field)
+              (:some v) v
+              (:none)
+                raise $ str "|Missing field: " field
           :schema $ quote $ Fn DataValue Tag (-> DataValue)
         'remote-op-to-wire $ %{} 'CodeEntry
           :code $ quote $ defn remote-op-to-wire (op)
@@ -1450,23 +1441,23 @@
             -> $ Map Tag DataValue
         'update-path $ %{} 'CodeEntry
           :code $ quote $ defn update-path (m path f)
-            if (empty? path)
-              f $ Some m
-              let
-                  k $ .unwrap $ first path
-                  rest-path $ rest path
-                  cur $ match m
-                    (Map inner) (get inner k)
-                    _ None
-                  next-val $ if (empty? rest-path) (f cur)
-                    let
-                        child $ .unwrap-or cur $ assert-type ({}) (Map DataValue DataValue)
-                      update-path child rest-path f
-                match m
-                  (Map inner) (assoc inner k next-val)
-                  _ $ assoc
-                    assert-type ({}) (Map DataValue DataValue)
-                    , k next-val
+            match (destruct-list path)
+              (:none)
+                f $ Some m
+              (:some k rest-path)
+                let
+                    cur $ match m
+                      (Map inner) (get inner k)
+                      _ None
+                    next-val $ if (empty? rest-path) (f cur)
+                      let
+                          child $ .unwrap-or cur $ assert-type ({}) (Map DataValue DataValue)
+                        update-path child rest-path f
+                  match m
+                    (Map inner) (assoc inner k next-val)
+                    _ $ assoc
+                      assert-type ({}) (Map DataValue DataValue)
+                      , k next-val
           :schema $ quote $ Fn DataValue (List DataValue)
             Fn (Option DataValue) (-> DataValue)
             -> DataValue
@@ -1564,9 +1555,9 @@
             let
                 now $ calcit.std.date/extract-time $ get-time!
               join-path $ [] calcit-dirname |backups
-                str $ .unwrap $ get now :month
+                str $ .unwrap-or (get now :month) 0
                 str
-                  .unwrap $ get now :day
+                  .unwrap-or (get now :day) 0
                   , |-snapshot.cirru
           :schema $ quote $ Fn (-> String)
         'main! $ %{} 'CodeEntry
@@ -1726,18 +1717,12 @@
                               app.schema/as-map $ app.schema/read-field user :moods
                               .to-list
                               .sort-by $ fn (pair)
-                                negate $ decode-map-as
-                                  app.schema/read-field
-                                    .unwrap $ last pair
-                                    , :time
-                                  , 'Number
+                                let[] (_ mood) pair $ negate $ decode-map-as (app.schema/read-field mood :time) 'Number
                               take 8
                               foldl
                                 app.schema/as-map $ {}
                                 fn (acc pair)
-                                  .assoc acc
-                                    .unwrap $ first pair
-                                    .unwrap $ last pair
+                                  let[] (k v) pair $ .assoc acc k v
                             , app.schema/DataValue
                         :history $ assoc (app.schema/as-style router) :data $ {}
                           :emotions $ app.schema/read-field user :emotions
@@ -5268,7 +5253,9 @@
         'mount-target $ %{} 'CodeEntry
           :code $ quote $ defn mount-target ()
             fn-type $ Fn (-> DomElement) (:features :js-ffi)
-            .unwrap $ query-selector |#app
+            match (query-selector |#app)
+              (:some el) el
+              (:none) (raise "|Missing mount target: #app")
           :schema $ quote $ Fn (-> DomElement) (:features :js-ffi)
         'on-authenticated! $ %{} 'CodeEntry
           :code $ quote $ defn on-authenticated! (user notice)
