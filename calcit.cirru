@@ -210,10 +210,14 @@
                           {}
                         {}
                         fn (info d!)
-                          fn-type $ Fn (Map Tag schema/DataValue)
-                            Fn schema/UiOp $ -> Unit
+                          fn-type $ Fn (Map Tag respo-message.schema/MessageField)
+                            Fn schema/UiOp (-> Unit) (:features :io :state)
                             -> Unit
-                          d! $ app.schema/RemoteOp :session/remove-message $ decode-map-as (app.schema/read-field info :id) 'String
+                            :features :io :state
+                          match (get info :id)
+                            (:some raw-id)
+                              d! $ app.schema/RemoteOp :session/remove-message $ decode-map-as raw-id String
+                            (:none) &unit
                           , &unit
           :schema $ quote $ Fn (Map Tag schema/DataValue)
             Option $ Map Tag schema/DataValue
@@ -246,18 +250,18 @@
                     d! $ app.schema/LocalOp :effect/connect
                     , &unit
                 <> "|No connection..." $ {} (:font-family ui/font-fancy) (:font-size 24)
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'comp-status-color $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-status-color (color)
             div $ {} $ :style
               let
                   size 24
                 {} (:width size) (:height size) (:position :absolute) (:bottom 60) (:left 8) (:background-color color) (:border-radius |50%) (:opacity 0.6) (:pointer-events :none)
-          :schema $ quote $ Fn schema/DataValue (-> respo.schema/Component)
+          :schema $ quote $ Fn schema/DataValue (-> respo.schema/Component) (:features :io :state)
         'comp-unknown-route $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-unknown-route (router)
             <> $ format-cirru-edn router
-          :schema $ quote $ Fn schema/DataValue (-> respo.schema/Component)
+          :schema $ quote $ Fn schema/DataValue (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.container $ :require
           hsl.core :refer $ hsl
@@ -412,7 +416,7 @@
                       :features :io :state
                     d! $ app.schema/LocalOp :states cursor $ assoc state :show-editor? false
                     , &unit
-          :schema $ quote $ Fn respo.schema/States app.schema/DataValue (-> respo.schema/Component)
+          :schema $ quote $ Fn respo.schema/States app.schema/DataValue (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.dashboard $ :require
           respo-ui.core :refer $ hsl
@@ -443,6 +447,7 @@
           :schema $ quote $ Fn
             Fn String $ -> schema/LocalOp
             -> respo.schema/Component
+            :features :io :state
         'comp-emotion-form $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-emotion-form (states data)
             let
@@ -586,6 +591,7 @@
               Fn app.schema/UiOp $ -> Unit
               -> Unit
             -> respo.schema/Component
+            :features :io :state
         'comp-emotions-manager $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-emotions-manager (emotions)
             div
@@ -619,7 +625,7 @@
                             Map Tag app.schema/DataValue
                           , &unit
               space-y 32
-          :schema $ quote $ Fn app.schema/DataValue (-> respo.schema/Component)
+          :schema $ quote $ Fn app.schema/DataValue (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.emotions $ :require
           respo-ui.core :refer $ hsl
@@ -741,16 +747,16 @@
                 {} $ :style $ {} (:width 64)
                 <> label
               , child
-          :schema $ quote $ Fn String respo.schema/NodeValue (-> respo.schema/Component)
+          :schema $ quote $ Fn String respo.schema/NodeValue (-> respo.schema/Component) (:features :io :state)
         'comp-hint $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-hint (text)
             <> text $ {} $ :color (hsl 0 0 80)
-          :schema $ quote $ Fn String (-> respo.schema/Component)
+          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :state)
         'comp-title $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-title (text)
             <> text $ {} (:font-family ui/font-fancy) (:font-size 24)
               :color $ hsl 0 0 60
-          :schema $ quote $ Fn String (-> respo.schema/Component)
+          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.kit $ :require
           respo-ui.core :refer $ hsl
@@ -802,7 +808,7 @@
                     span $ {} (:inner-text "|Log in")
                       :style $ merge ui/link
                       :on-click $ on-submit username password false
-          :schema $ quote $ Fn (Map Tag schema/DataValue) (-> respo.schema/Component)
+          :schema $ quote $ Fn (Map Tag schema/DataValue) (-> respo.schema/Component) (:features :io :state)
         'initial-state $ %{} 'CodeEntry
           :code $ quote $ def initial-state
             {} (:username |) (:password |)
@@ -868,7 +874,7 @@
                 <> $ if logged-in? |Me |Guest
                 space-x 8
                 <> $ str count-members
-          :schema $ quote $ Fn Bool Number (-> respo.schema/Component)
+          :schema $ quote $ Fn Bool Number (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.navigation $ :require
           respo-ui.core :refer $ hsl
@@ -938,7 +944,7 @@
                         js-ffi.browser/storage-remove! storage-key
                       , &unit
                   <> "|Log out"
-          :schema $ quote $ Fn schema/DataValue schema/DataValue (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn schema/DataValue schema/DataValue (-> respo.schema/Component) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.profile $ :require
           respo-ui.core :refer $ hsl
