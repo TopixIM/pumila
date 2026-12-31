@@ -5750,6 +5750,7 @@
                     recur items max-cnt show-zero? (+ idx 1) n $ .append acc row
           :schema $ quote $ Fn (List EmotionStat) Number Bool Number Number (List ChildPair)
             -> $ List ChildPair
+            :features :io
         'build-emotion-tiles-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-emotion-tiles-loop (emotions sel-id idx n acc)
             fn-type $ Fn (List EmotionRecord) (Option Number) Number Number (List ChildPair)
@@ -5779,6 +5780,7 @@
                   recur emotions sel-id (+ idx 1) n $ .append acc tile
           :schema $ quote $ Fn (List EmotionRecord) (Option Number) Number Number (List ChildPair)
             -> $ List ChildPair
+            :features :io
         'build-filter-chips-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-filter-chips-loop (emotions filter-slot idx n acc)
             fn-type $ Fn (List EmotionRecord)
@@ -5807,6 +5809,7 @@
             StateSlot $ Option Number
             , Number Number (List ChildPair)
               -> $ List ChildPair
+              :features :io
         'build-mood-cards-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-mood-cards-loop (moods busy? show-delete? idx limit acc)
             fn-type $ Fn (List MoodRecord) Bool Bool Number Number (List ChildPair)
@@ -5846,6 +5849,7 @@
                   recur moods busy? show-delete? (+ idx 1) limit $ .append acc card
           :schema $ quote $ Fn (List MoodRecord) Bool Bool Number Number (List ChildPair)
             -> $ List ChildPair
+            :features :io
         'build-rhythm-cols-loop $ %{} 'CodeEntry $ :code
           quote $ defn build-rhythm-cols-loop (items max-cnt idx n acc)
             fn-type $ Fn (List DailyStat) Number Number Number (List ChildPair)
@@ -5902,6 +5906,7 @@
                   recur scores active-score (+ idx 1) n $ .append acc chip
           :schema $ quote $ Fn (List Number) Number Number Number (List ChildPair)
             -> $ List ChildPair
+            :features :io
         'build-swatches-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-swatches-loop (colors active-color idx n acc)
             fn-type $ Fn (List String) String Number Number (List ChildPair)
@@ -5921,6 +5926,7 @@
                   recur colors active-color (+ idx 1) n $ .append acc sw
           :schema $ quote $ Fn (List String) String Number Number (List ChildPair)
             -> $ List ChildPair
+            :features :io
         'build-tag-rows-loop $ %{} 'CodeEntry
           :code $ quote $ defn build-tag-rows-loop (emotions busy? idx n acc)
             fn-type $ Fn (List EmotionRecord) Bool Number Number (List ChildPair)
@@ -5958,6 +5964,7 @@
                   recur emotions busy? (+ idx 1) n $ .append acc row
           :schema $ quote $ Fn (List EmotionRecord) Bool Number Number (List ChildPair)
             -> $ List ChildPair
+            :features :io
         'color-palette $ %{} 'CodeEntry
           :code $ quote $ def color-palette
             [] |#64748b |#22c55e |#2563eb |#f59e0b |#ef4444 |#8b5cf6 |#ec4899 |#14b8a6
@@ -5999,7 +6006,7 @@
                   :disabled $ :busy? store
                   :inner-text "|退出登录"
                   :on-click $ on-op $ WebOp :logout
-          :schema $ quote $ Fn AppStore AuthUser (-> Element)
+          :schema $ quote $ Fn AppStore AuthUser (-> Element) (:features :io)
         'comp-app $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-app (states store)
             let
@@ -6118,7 +6125,7 @@
                         -> Unit
                         :features :io :js-ffi :state
                       open-qr-scan-modal!
-          :schema $ quote $ Fn AppStore (-> Element) (:features :js-ffi)
+          :schema $ quote $ Fn AppStore (-> Element) (:features :io :js-ffi)
         'comp-banners $ %{} 'CodeEntry
           :code $ quote $ defn comp-banners (store)
             fn-type $ Fn AppStore $ -> Element
@@ -6139,7 +6146,7 @@
                         :on-click $ on-op $ WebOp :clear-banners
                   (:none)
                     span $ {}
-          :schema $ quote $ Fn AppStore (-> Element)
+          :schema $ quote $ Fn AppStore (-> Element) (:features :io)
         'comp-history-tab $ %{} 'CodeEntry
           :code $ quote $ defn comp-history-tab (states store)
             fn-type $ Fn States AppStore (-> Element) (:features :js-ffi :state)
@@ -6176,7 +6183,7 @@
                   keyed->
                     {} $ :class-name |mood-list
                     build-mood-cards-loop shown (:busy? store) true 0 (.len shown) ([])
-          :schema $ quote $ Fn States AppStore (-> Element) (:features :js-ffi :state)
+          :schema $ quote $ Fn States AppStore (-> Element) (:features :io :js-ffi :state)
         'comp-log-tab $ %{} 'CodeEntry
           :code $ quote $ defn comp-log-tab (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
@@ -6224,7 +6231,7 @@
                     keyed->
                       {} $ :class-name |mood-list
                       build-mood-cards-loop moods (:busy? store) false 0 latest-count $ []
-          :schema $ quote $ Fn AppStore (-> Element) (:features :js-ffi)
+          :schema $ quote $ Fn AppStore (-> Element) (:features :io :js-ffi)
         'comp-mobile-tabbar $ %{} 'CodeEntry
           :code $ quote $ defn comp-mobile-tabbar (store)
             fn-type $ Fn AppStore $ -> Element
@@ -6272,7 +6279,7 @@
                     :on-click $ on-op $ WebOp :set-tab (TabKind :account)
                   span $ {} (:class-name |tab-indicator) (:inner-text "|○")
                   span $ {} $ :inner-text "|我的"
-          :schema $ quote $ Fn AppStore (-> Element)
+          :schema $ quote $ Fn AppStore (-> Element) (:features :io)
         'comp-stats-tab $ %{} 'CodeEntry
           :code $ quote $ defn comp-stats-tab (states store)
             fn-type $ Fn States AppStore (-> Element) (:features :js-ffi :state)
@@ -6370,7 +6377,7 @@
                               {} $ :class-name |rhythm-footer
                               span $ {} $ :inner-text "|悬停柱条查看具体日期与条数"
                               span $ {} $ :inner-text (str "|单日峰值 " max-daily "| 条")
-          :schema $ quote $ Fn States AppStore (-> Element) (:features :js-ffi :state)
+          :schema $ quote $ Fn States AppStore (-> Element) (:features :io :js-ffi :state)
         'comp-tags-tab $ %{} 'CodeEntry
           :code $ quote $ defn comp-tags-tab (store)
             fn-type $ Fn AppStore (-> Element) (:features :js-ffi)
@@ -6437,7 +6444,7 @@
                       build-tag-rows-loop (:emotions store) (:busy? store) 0
                         .len $ :emotions store
                         []
-          :schema $ quote $ Fn AppStore (-> Element) (:features :js-ffi)
+          :schema $ quote $ Fn AppStore (-> Element) (:features :io :js-ffi)
         'comp-topbar $ %{} 'CodeEntry
           :code $ quote $ defn comp-topbar (store)
             fn-type $ Fn AppStore $ -> Element
@@ -6487,7 +6494,7 @@
                           , "|nav-btn nav-btn-active" |nav-btn
                         :inner-text "|我的"
                         :on-click $ on-op $ WebOp :set-tab (TabKind :account)
-          :schema $ quote $ Fn AppStore (-> Element)
+          :schema $ quote $ Fn AppStore (-> Element) (:features :io)
         'count-active-emotions-loop $ %{} 'CodeEntry $ :code
           quote $ defn count-active-emotions-loop (items idx n acc)
             fn-type $ Fn (List EmotionStat) Number Number Number $ -> Number
